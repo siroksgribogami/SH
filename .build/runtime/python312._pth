@@ -1,0 +1,5 @@
+python312.zip
+.
+V:\venv\Lib\site-packages
+V:\.build\dependencies
+import site

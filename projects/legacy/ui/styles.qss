@@ -1,0 +1,828 @@
+/* ============================================
+   MVPSportV2 - Общий файл стилей QSS
+   Собран из всех компонентов проекта
+   ============================================ */
+
+/* ============================================
+   MAIN WINDOW
+   ============================================ */
+/* Заголовок главного окна */
+QLabel#main-window-title {
+    font-size: 20px;
+    font-weight: bold;
+    margin: 10px;
+    padding: 10px;
+    text-align: center;
+    color: black;
+}
+
+/* Кнопки главного окна */
+QPushButton#main-window-button {
+    font-size: 14px;
+    padding: 15px;
+    min-height: 80px;
+}
+
+/* Статус сети */
+QLabel#network-status {
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* ============================================
+   SCOREBOARD (Табло)
+   ============================================ */
+/* Основной фон табло */
+QWidget#scoreboard-display {
+    background-color: #000000;
+}
+
+/* Контейнер красного борца */
+QWidget#scoreboard-red-container {
+    background-color: #8B0000;
+    border: 5px solid #ff0000;
+    border-radius: 20px;
+}
+
+/* Имя красного борца */
+QLabel#scoreboard-red-name {
+    font-size: 48px;
+    font-weight: bold;
+    color: white;
+    padding: 15px;
+}
+
+/* Регион красного борца */
+QLabel#scoreboard-red-region {
+    font-size: 24px;
+    color: white;
+    padding: 5px;
+}
+
+/* Контейнер счета красного */
+QWidget#scoreboard-red-score-container {
+    background-color: #600000;
+    border-radius: 15px;
+}
+
+/* Очки красного */
+QLabel#scoreboard-red-points {
+    font-size: 120px;
+    font-weight: bold;
+    color: white;
+    border: none;
+}
+
+/* Предупреждения красного */
+QLabel#scoreboard-red-cautions {
+    font-size: 32px;
+    color: #ffcc00;
+    border: none;
+}
+
+/* Пассивность красного */
+QLabel#scoreboard-red-passivity {
+    font-size: 32px;
+    color: #ffcc00;
+    border: none;
+}
+
+/* Контейнер синего борца */
+QWidget#scoreboard-blue-container {
+    background-color: #00008B;
+    border: 5px solid #0000ff;
+    border-radius: 20px;
+}
+
+/* Имя синего борца */
+QLabel#scoreboard-blue-name {
+    font-size: 48px;
+    font-weight: bold;
+    color: white;
+    padding: 15px;
+}
+
+/* Регион синего борца */
+QLabel#scoreboard-blue-region {
+    font-size: 24px;
+    color: white;
+    padding: 5px;
+}
+
+/* Контейнер счета синего */
+QWidget#scoreboard-blue-score-container {
+    background-color: #000060;
+    border-radius: 15px;
+}
+
+/* Очки синего */
+QLabel#scoreboard-blue-points {
+    font-size: 120px;
+    font-weight: bold;
+    color: white;
+    border: none;
+}
+
+/* Предупреждения синего */
+QLabel#scoreboard-blue-cautions {
+    font-size: 32px;
+    color: #ffcc00;
+    border: none;
+}
+
+/* Пассивность синего */
+QLabel#scoreboard-blue-passivity {
+    font-size: 32px;
+    color: #ffcc00;
+    border: none;
+}
+
+/* Центральный контейнер */
+QWidget#scoreboard-center-container {
+    background-color: #000000;
+}
+
+/* Период */
+QLabel#scoreboard-period-label {
+    font-size: 40px;
+    color: #00ff00;
+    padding: 10px;
+}
+
+/* Категория */
+QLabel#scoreboard-category-label {
+    font-size: 40px;
+    color: #00ff00;
+    padding: 10px;
+}
+
+/* Время */
+QLabel#scoreboard-time-label {
+    font-size: 96px;
+    font-weight: bold;
+    color: #00ff00;
+    padding: 20px;
+    border: 4px solid #00ff00;
+    border-radius: 20px;
+}
+
+/* Время во время перерыва */
+QLabel#scoreboard-time-label-break {
+    font-size: 72px;
+    font-weight: bold;
+    color: #FFA500;
+    padding: 20px;
+    border: 3px solid #FFA500;
+    border-radius: 15px;
+}
+
+/* Период во время перерыва */
+QLabel#scoreboard-period-label-break {
+    font-size: 36px;
+    color: #FFA500;
+    padding: 10px;
+}
+
+/* Таймер ожидания соперника */
+QLabel#scoreboard-opponent-wait-label {
+    font-size: 32px;
+    color: #FFA500;
+    padding: 10px;
+}
+
+/* Окно табло */
+QMainWindow#scoreboard-window {
+    background-color: #ffffff;
+}
+
+/* Панель управления табло */
+QWidget#scoreboard-control-panel {
+    background-color: rgba(0, 0, 0, 180);
+    border-radius: 15px;
+    padding: 8px;
+}
+
+/* Кнопка минимизации табло */
+QPushButton#scoreboard-minimize-btn {
+    background-color: #444444;
+    color: white;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 18px;
+}
+
+QPushButton#scoreboard-minimize-btn:hover {
+    background-color: #666666;
+}
+
+/* Кнопка полноэкранного режима табло */
+QPushButton#scoreboard-fullscreen-btn {
+    background-color: #444444;
+    color: white;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 16px;
+}
+
+QPushButton#scoreboard-fullscreen-btn:hover {
+    background-color: #666666;
+}
+
+/* Кнопка закрытия табло */
+QPushButton#scoreboard-close-btn {
+    background-color: #c62828;
+    color: white;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 20px;
+}
+
+QPushButton#scoreboard-close-btn:hover {
+    background-color: #e53935;
+}
+
+/* ============================================
+   CONTROL PANEL (Панель управления)
+   ============================================ */
+/* Метка режима */
+.control-panel-mode-label {
+    font-size: 16px;
+    font-weight: bold;
+    background-color: #FFA500;
+    color: black;
+    padding: 10px;
+    text-align: center;
+}
+
+/* Кнопка старт */
+.control-panel-start-btn {
+    font-size: 16px;
+    font-weight: bold;
+    background-color: #90EE90;
+}
+
+/* Кнопка пауза */
+.control-panel-pause-btn {
+    font-size: 16px;
+    font-weight: bold;
+    background-color: #FFB6C1;
+}
+
+/* Кнопка сброса периода */
+.control-panel-reset-btn {
+    font-size: 16px;
+    font-weight: bold;
+    background-color: #FFD700;
+}
+
+/* Метка текущего времени */
+.control-panel-time-label {
+    font-size: 20px;
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* Метка периода */
+.control-panel-period-label {
+    font-size: 16px;
+    padding: 5px;
+}
+
+/* Кнопка старт перерыва */
+.control-panel-break-start-btn {
+    font-size: 14px;
+    font-weight: bold;
+    background-color: #90EE90;
+}
+
+/* Кнопка пауза перерыва */
+.control-panel-break-pause-btn {
+    font-size: 14px;
+    font-weight: bold;
+    background-color: #FFB6C1;
+}
+
+/* Метка времени перерыва */
+.control-panel-break-time-label {
+    font-size: 18px;
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* Кнопка переключения перерыва (ВКЛ) */
+.control-panel-break-toggle-btn-on {
+    font-size: 14px;
+    font-weight: bold;
+    background-color: #87CEEB;
+}
+
+/* Кнопка переключения перерыва (ВЫКЛ) */
+.control-panel-break-toggle-btn-off {
+    font-size: 14px;
+    font-weight: bold;
+    background-color: #FF6B6B;
+}
+
+/* Кнопка старт ожидания соперника */
+.control-panel-opponent-wait-start-btn {
+    font-size: 14px;
+    font-weight: bold;
+    background-color: #90EE90;
+}
+
+/* Кнопка пауза ожидания соперника */
+.control-panel-opponent-wait-pause-btn {
+    font-size: 14px;
+    font-weight: bold;
+    background-color: #FFB6C1;
+}
+
+/* Метка времени ожидания соперника */
+.control-panel-opponent-wait-time-label {
+    font-size: 18px;
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* Группа красного борца */
+.control-panel-red-group {
+    background-color: #FFE0E0;
+}
+
+/* Кнопки очков красного */
+.control-panel-red-points-btn {
+    background-color: #ffcccc;
+    color: black;
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* Метка истории красного */
+.control-panel-red-history-label {
+    font-weight: bold;
+    margin-top: 10px;
+}
+
+/* Текст истории красного */
+.control-panel-red-history-text {
+    background-color: #f8f8f8;
+    color: black;
+}
+
+/* Группа синего борца */
+.control-panel-blue-group {
+    background-color: #E0E0FF;
+}
+
+/* Кнопки очков синего */
+.control-panel-blue-points-btn {
+    background-color: #ccccff;
+    color: black;
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* Метка истории синего */
+.control-panel-blue-history-label {
+    font-weight: bold;
+    margin-top: 10px;
+}
+
+/* Текст истории синего */
+.control-panel-blue-history-text {
+    background-color: #f8f8f8;
+    color: black;
+}
+
+/* Кнопка показа табло */
+.control-panel-show-scoreboard-btn {
+    background-color: #00FF00;
+    color: black;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+/* Кнопка отмены */
+.control-panel-undo-btn {
+    background-color: #FFFFCC;
+    font-weight: bold;
+}
+
+/* Кнопка туше красный */
+.control-panel-fall-red-btn {
+    background-color: #ff4444;
+    color: white;
+    font-weight: bold;
+}
+
+/* Кнопка туше синий */
+.control-panel-fall-blue-btn {
+    background-color: #4444ff;
+    color: white;
+    font-weight: bold;
+}
+
+/* Кнопка загрузить следующий матч */
+.control-panel-load-next-btn {
+    background-color: #90EE90;
+    font-weight: bold;
+}
+
+/* Кнопка сохранить матч */
+.control-panel-save-btn {
+    background-color: #90EE90;
+    font-weight: bold;
+}
+
+/* Кнопка загрузить матч */
+.control-panel-load-btn {
+    background-color: #87CEEB;
+    font-weight: bold;
+}
+
+/* ============================================
+   SCHEDULE (Расписание)
+   ============================================ */
+/* Заголовок расписания */
+QLabel#schedule-title {
+    font-size: 24px;
+    font-weight: bold;
+    padding: 15px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+        stop:0 #2c3e50, stop:1 #34495e);
+    color: white;
+    border-radius: 8px;
+    margin-bottom: 10px;
+}
+
+/* Статистика расписания */
+QLabel#schedule-stats {
+    font-weight: bold;
+    margin: 10px;
+    font-size: 16px;
+}
+
+/* Таблица расписания */
+QTableWidget#schedule-table {
+    font-size: 16px;
+    gridline-color: #d0d0d0;
+    background-color: #ffffff;
+    alternate-background-color: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+}
+
+QTableWidget#schedule-table::item {
+    padding: 8px;
+    border: none;
+}
+
+QTableWidget#schedule-table::item:selected {
+    background-color: #007bff;
+    color: white;
+}
+
+QTableWidget#schedule-table QHeaderView::section {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, 
+        stop:0 #495057, stop:1 #343a40);
+    color: white;
+    font-weight: bold;
+    padding: 12px;
+    border: 1px solid #212529;
+    font-size: 16px;
+    border-radius: 0px;
+}
+
+QTableWidget#schedule-table QTableCornerButton::section {
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, 
+        stop:0 #495057, stop:1 #343a40);
+    border: 1px solid #212529;
+}
+
+/* Заголовок расписания на ковре */
+QLabel#schedule-mat-header-label {
+    padding: 12px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, 
+        stop:0 #2c3e50, stop:1 #34495e);
+    color: white;
+    border-radius: 8px;
+}
+
+/* Комбобокс выбора ковра */
+QComboBox#schedule-mat-combo {
+    padding: 8px;
+    border: 2px solid #dee2e6;
+    border-radius: 6px;
+    background-color: white;
+    font-size: 16px;
+}
+
+QComboBox#schedule-mat-combo:hover {
+    border-color: #007bff;
+}
+
+QComboBox#schedule-mat-combo::drop-down {
+    border: none;
+}
+
+/* Кнопка запуска */
+QPushButton#schedule-start-btn {
+    background-color: #28a745;
+    color: white;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 6px;
+    font-weight: bold;
+}
+
+QPushButton#schedule-start-btn:hover {
+    background-color: #218838;
+}
+
+QPushButton#schedule-start-btn:pressed {
+    background-color: #1e7e34;
+}
+
+/* ============================================
+   SECRETARY (Секретариат)
+   ============================================ */
+/* Заголовок секретариата */
+QLabel#secretary-title {
+    font-size: 18px;
+    font-weight: bold;
+    padding: 10px;
+    background-color: #4CAF50;
+    color: white;
+}
+
+/* Заголовок редактора категорий */
+QLabel#secretary-categories-title {
+    font-size: 20px;
+    font-weight: bold;
+    padding: 10px;
+    background-color: #4CAF50;
+    color: white;
+}
+
+/* Кнопка сохранения */
+QPushButton#secretary-save-btn {
+    background-color: #4CAF50;
+    color: white;
+    font-weight: bold;
+    padding: 10px;
+}
+
+/* Кнопка пересоздания */
+QPushButton#secretary-regenerate-btn {
+    background-color: #FF9800;
+    color: white;
+    font-weight: bold;
+    padding: 10px;
+}
+
+/* Кнопка открытия */
+QPushButton#secretary-open-btn {
+    background-color: #2196F3;
+    color: white;
+    font-weight: bold;
+    padding: 10px;
+}
+
+/* Метка поиска */
+QLabel#secretary-search-label {
+    font-weight: bold;
+}
+
+/* Контейнер раскрытой категории */
+QWidget#secretary-expanded-container {
+    background-color: #f9f9f9;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+
+/* Заголовок категории */
+QLabel#secretary-category-header {
+    font-size: 16px;
+    font-weight: bold;
+    margin: 5px 0;
+}
+
+/* Информация о категории */
+QLabel#secretary-category-info {
+    color: #555;
+    margin-bottom: 10px;
+}
+
+/* ============================================
+   TOURNAMENT MANAGER (Менеджер турнира)
+   ============================================ */
+/* Кнопка закрытия */
+QPushButton#tournament-manager-close-btn {
+    background-color: #c62828;
+    color: white;
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* Заголовок раунда */
+QLabel#tournament-manager-round-title {
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* Таблица раунда */
+QTableWidget#tournament-manager-round-table {
+    margin: 0px;
+    padding: 0px;
+}
+
+/* Кнопка экспорта */
+QPushButton#tournament-manager-export-btn {
+    background-color: #2196F3;
+    color: white;
+    font-weight: bold;
+    padding: 5px;
+}
+
+/* ============================================
+   EXCEL IMPORTER (Импортер Excel)
+   ============================================ */
+/* Меню импортера */
+.excel-importer-menu-bar {
+    /* Стили меню (если нужны) */
+}
+
+/* ============================================
+   SETTINGS WINDOW (Окно настроек)
+   ============================================ */
+/* Стили для окна настроек (если есть) */
+
+/* ============================================
+   ОБЩИЕ СТИЛИ
+   ============================================ */
+/* Главное окно */
+QMainWindow {
+    background-color: #f0f0f0;
+}
+
+/* Группы */
+QGroupBox {
+    font-weight: bold;
+    border: 2px solid #cccccc;
+    border-radius: 8px;
+    margin-top: 1ex;
+    padding-top: 12px;
+    font-size: 14px;
+    background-color: white;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 8px 0 8px;
+    background-color: white;
+}
+
+/* Кнопки по умолчанию */
+QPushButton {
+    background-color: #e0e0e0;
+    border: 1px solid #aaaaaa;
+    border-radius: 5px;
+    padding: 8px 12px;
+    font-weight: bold;
+    font-size: 14px;
+    min-height: 25px;
+}
+
+QPushButton:hover {
+    background-color: #d0d0d0;
+}
+
+QPushButton:pressed {
+    background-color: #c0c0c0;
+}
+
+/* Таблицы */
+QTableWidget {
+    border: 1px solid #cccccc;
+    gridline-color: #e0e0e0;
+    background-color: white;
+    font-size: 14px;
+}
+
+QTableWidget::item:selected {
+    background-color: #0078d4;
+    color: white;
+}
+
+/* Метки */
+QLabel {
+    color: #333333;
+    font-size: 14px;
+}
+
+/* Текстовые поля */
+QLineEdit {
+    border: 1px solid #aaaaaa;
+    border-radius: 5px;
+    padding: 6px;
+    font-size: 14px;
+    background-color: white;
+}
+
+QLineEdit:focus {
+    border: 2px solid #0078d4;
+}
+
+/* Комбобоксы */
+QComboBox {
+    font-size: 14px;
+    padding: 5px;
+    background-color: white;
+    border: 1px solid #cccccc;
+    border-radius: 3px;
+}
+
+QComboBox:hover {
+    border-color: #0078d4;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 20px;
+}
+
+/* Текстовые редакторы */
+QTextEdit {
+    border: 1px solid #aaaaaa;
+    border-radius: 5px;
+    font-size: 14px;
+    padding: 5px;
+    background-color: white;
+}
+
+/* Чекбоксы */
+QCheckBox {
+    spacing: 5px;
+}
+
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #cccccc;
+    border-radius: 3px;
+    background-color: white;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #0078d4;
+    border-color: #0078d4;
+}
+
+/* Радиокнопки */
+QRadioButton {
+    spacing: 5px;
+}
+
+QRadioButton::indicator {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #cccccc;
+    border-radius: 9px;
+    background-color: white;
+}
+
+QRadioButton::indicator:checked {
+    background-color: #0078d4;
+    border-color: #0078d4;
+}
+
+/* Вкладки */
+QTabWidget::pane {
+    border: 1px solid #aaaaaa;
+    border-radius: 5px;
+}
+
+QTabBar::tab {
+    padding: 10px 14px;
+    font-size: 14px;
+}
+
+/* Списки */
+QListWidget {
+    font-size: 14px;
+}
+
+/* Заголовки таблиц */
+QHeaderView::section {
+    font-size: 14px;
+    font-weight: bold;
+    padding: 8px;
+}
+
+/* Разделители */
+QSplitter::handle {
+    background-color: #cccccc;
+    width: 4px;
+}
+

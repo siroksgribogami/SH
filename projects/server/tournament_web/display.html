@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Табло · Ковёр {{ mat }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tournament.css') }}">
+  <script defer src="{{ url_for('static', filename='display.js') }}"></script>
+</head>
+<body class="display" data-mat="{{ mat }}">
+  <main>
+    <h1>Ковёр {{ mat }}</h1>
+    <p id="competitors">Ожидание схватки</p>
+    <p id="score"></p>
+    <p id="clock"></p>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,61 @@
+PASS sequential
+PASS interleave
+PASS balanced_rounds
+PASS priority_queue
+PASS empty and single participant
+PASS framed TCP stream
+QSS стили успешно загружены из файла
+Сервер запущен на 0.0.0.0:12345
+Сервер запущен
+DEBUG: process_csv_data - Initial columns: ['last_name', 'first_name', 'extra', 'weight_text']
+DEBUG: process_csv_data - First 5 rows of df:
+  last_name first_name extra weight_text
+0    Иванов       Иван                32
+1    Петров       Петр                34
+2   Сидоров      Сидор                28
+3  Кузнецов    Алексей                31
+4   Морозов    Дмитрий                33
+DEBUG: Final 'name' column created. Sample name: 'Иванов Иван'
+Создано категорий: 1
+Всего матчей в категориях: 28
+  Категория '32 кг': 8 участников, 28 матчей
+Расписание сгенерировано: 28 матчей, стратегия 'sequential'
+PASS GUI import .csv
+DEBUG: process_csv_data - Initial columns: ['last_name', 'first_name', 'age_text', 'weight_text', 'experience_text', 'coach']
+DEBUG: process_csv_data - First 5 rows of df:
+  last_name first_name  age_text  weight_text  experience_text   coach
+0    Иванов       Иван        12           32                1  Тренер
+1    Петров       Пётр        12           33                1  Тренер
+DEBUG: Final 'name' column created. Sample name: 'Иванов Иван'
+Создано категорий: 1
+Всего матчей в категориях: 1
+  Категория '33 кг': 2 участников, 1 матчей
+Расписание сгенерировано: 1 матчей, стратегия 'sequential'
+PASS GUI import .xlsx
+DEBUG: process_csv_data - Initial columns: ['last_name', 'first_name', 'age_text', 'weight_text', 'experience_text', 'coach']
+DEBUG: process_csv_data - First 5 rows of df:
+  last_name first_name  age_text  weight_text  experience_text   coach
+0    Иванов       Иван        12           32                1  Тренер
+1    Петров       Пётр        12           33                1  Тренер
+DEBUG: Final 'name' column created. Sample name: 'Иванов Иван'
+Создано категорий: 1
+Всего матчей в категориях: 1
+  Категория '33 кг': 2 участников, 1 матчей
+Расписание сгенерировано: 1 матчей, стратегия 'sequential'
+PASS GUI import .xls
+[DEBUG] set_match_competitors вызван: {'name': 'Иванов Иван', 'club': 'Тренер', 'category': '33 кг'} vs {'name': 'Петров Пётр', 'club': 'Тренер', 'category': '33 кг'}
+PASS GUI match start, complete, reset
+PASS saving match result to SQLite
+Подключен клиент: ('127.0.0.1', 1920)
+Успешно подключено к серверу 127.0.0.1:12345
+Успешно подключено к серверу 127.0.0.1
+secondary constructed
+secondary received tournament
+[СЕРВЕР] Получено обновление табло: {'type': 'scoreboard_update', 'data': {'type': 'scoreboard_update', 'mat': 1, 'red': {'name': 'Иванов Иван', 'region': 'Тренер', 'points': 3, 'cautions': 0, 'passivity': 0}, 'blue': {'name': 'Петров Пётр', 'region': 'Тренер', 'points': 1, 'cautions': 0, 'passivity': 0}, 'period': 1, 'time_remaining': 180, 'is_break': False, 'break_time_remaining': 0, 'category': '33 кг', 'opponent_wait_time': 0}, 'timestamp': 1795931090.2245471}
+PASS local and network scoreboards
+[СЕРВЕР] Получено обновление табло: {'type': 'scoreboard_update', 'data': {'type': 'scoreboard_update', 'mat': 1, 'red': {'name': 'Иванов Иван', 'region': 'Тренер', 'points': 3, 'cautions': 0, 'passivity': 0}, 'blue': {'name': 'Петров Пётр', 'region': 'Тренер', 'points': 1, 'cautions': 0, 'passivity': 0}, 'period': 1, 'time_remaining': 180, 'is_break': False, 'break_time_remaining': 0, 'category': '33 кг', 'opponent_wait_time': 0}, 'timestamp': 1795931090.2442806}
+Турнир автоматически сохранен в autosave_tournament_20261129_124450_324210.json
+PASS secondary PC tournament synchronization and mat command
+PASS PDF from independent work directory
+Турнир автоматически сохранен в autosave_tournament_20261129_124450_409564.json
+[ТАБЛО 2] Окно закрыто и очищено

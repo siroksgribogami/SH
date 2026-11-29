@@ -1,0 +1,121 @@
+204 INFO: PyInstaller: 6.18.0, contrib hooks: 2026.0
+204 INFO: Python: 3.12.10
+231 INFO: Platform: Windows-11-10.0.26200-SP0
+232 INFO: Python environment: V:\.build\runtime
+237 INFO: Removing temporary files and cleaning cache in V:\.build\cache\pyinstaller
+252 INFO: Module search paths (PYTHONPATH):
+['V:\\.build\\runtime\\python312.zip',
+ 'V:\\.build\\runtime',
+ 'V:\\venv\\Lib\\site-packages',
+ 'V:\\.build\\dependencies',
+ 'V:\\']
+694 INFO: Appending 'datas' from .spec
+694 INFO: checking Analysis
+694 INFO: Building Analysis because Analysis-00.toc is non existent
+694 INFO: Looking for Python shared library...
+695 INFO: Using Python shared library: V:\.build\runtime\python312.dll
+695 INFO: Running Analysis Analysis-00.toc
+695 INFO: Target bytecode optimization level: 0
+695 INFO: Initializing module dependency graph...
+695 INFO: Initializing module graph hook caches...
+711 INFO: Analyzing modules for base_library.zip ...
+1806 INFO: Processing standard module hook 'hook-encodings.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+2681 INFO: Processing standard module hook 'hook-pickle.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+3247 INFO: Processing standard module hook 'hook-heapq.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+3468 INFO: Caching module dependency graph...
+3498 INFO: Analyzing V:\main.py
+3501 INFO: Processing standard module hook 'hook-PyQt5.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+4190 INFO: Processing standard module hook 'hook-PyQt5.QtWidgets.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7043 INFO: Processing standard module hook 'hook-PyQt5.QtCore.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+11097 INFO: Processing standard module hook 'hook-PyQt5.QtGui.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+33850 INFO: Processing standard module hook 'hook-sqlite3.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+34334 INFO: Processing standard module hook 'hook-PyQt5.QtNetwork.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+36073 INFO: Processing standard module hook 'hook-pandas.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+37759 INFO: Processing standard module hook 'hook-platform.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+37773 INFO: Processing standard module hook 'hook-sysconfig.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+37791 INFO: Processing standard module hook 'hook-numpy.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+38166 INFO: Processing standard module hook 'hook-difflib.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+38263 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+38337 INFO: Processing standard module hook 'hook-xml.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+38446 INFO: Processing standard module hook 'hook-_ctypes.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+39583 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+39586 INFO: SetuptoolsInfo: initializing cached setuptools info...
+40711 INFO: Processing standard module hook 'hook-charset_normalizer.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+41091 INFO: Processing standard module hook 'hook-zoneinfo.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+42209 INFO: Processing standard module hook 'hook-pandas.io.formats.style.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+44759 INFO: Processing standard module hook 'hook-pandas.plotting.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+45198 INFO: Processing standard module hook 'hook-dateutil.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+45326 INFO: Processing pre-safe-import-module hook 'hook-six.moves.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+46010 INFO: Processing standard module hook 'hook-openpyxl.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+46334 INFO: Processing standard module hook 'hook-xml.etree.cElementTree.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+47813 INFO: Processing standard module hook 'hook-sqlalchemy.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+48372 INFO: Processing pre-safe-import-module hook 'hook-importlib_metadata.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+48373 INFO: Setuptools: 'importlib_metadata' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.importlib_metadata'!
+48377 INFO: Processing standard module hook 'hook-setuptools.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+48388 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+48416 INFO: Processing pre-safe-import-module hook 'hook-jaraco.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+48416 INFO: Setuptools: 'jaraco' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.jaraco'!
+48425 INFO: Processing pre-safe-import-module hook 'hook-more_itertools.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+48426 INFO: Setuptools: 'more_itertools' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.more_itertools'!
+48729 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+48860 INFO: Processing standard module hook 'hook-setuptools._vendor.jaraco.text.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+48861 INFO: Processing pre-safe-import-module hook 'hook-importlib_resources.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+48868 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+48869 INFO: Setuptools: 'backports' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.backports'!
+49194 INFO: Processing pre-safe-import-module hook 'hook-tomli.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+49195 INFO: Setuptools: 'tomli' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.tomli'!
+49586 INFO: Processing pre-safe-import-module hook 'hook-wheel.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+49587 INFO: Setuptools: 'wheel' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.wheel'!
+49629 INFO: Processing standard module hook 'hook-setuptools._vendor.importlib_metadata.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+49649 INFO: Processing pre-safe-import-module hook 'hook-zipp.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+49649 INFO: Setuptools: 'zipp' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.zipp'!
+52587 INFO: Processing standard module hook 'hook-pandas.io.clipboard.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+52692 INFO: Processing standard module hook 'hook-xml.dom.domreg.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+53010 INFO: Processing standard module hook 'hook-urllib3.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+54326 INFO: Processing standard module hook 'hook-certifi.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+54638 INFO: Processing module hooks (post-graph stage)...
+54651 INFO: Processing standard module hook 'hook-jinja2.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+54990 WARNING: Hidden import "sip" not found!
+55092 INFO: Processing standard module hook 'hook-sqlalchemy.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+55541 WARNING: Hidden import "pysqlite2" not found!
+55542 WARNING: Hidden import "MySQLdb" not found!
+55544 INFO: Processing standard module hook 'hook-psycopg2.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+56386 WARNING: Hidden import "mx.DateTime" not found!
+56387 INFO: Processing standard module hook 'hook-tzdata.py' from 'V:\\venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+57097 INFO: Performing binary vs. data reclassification (729 entries)
+57223 INFO: Looking for ctypes DLLs
+57264 INFO: Analyzing run-time hooks ...
+57271 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+57273 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+57275 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+57277 INFO: Including run-time hook 'pyi_rth_setuptools.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+57278 INFO: Including run-time hook 'pyi_rth_pyqt5.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+57280 INFO: Processing pre-find-module-path hook 'hook-_pyi_rth_utils.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+57281 INFO: Processing standard module hook 'hook-_pyi_rth_utils.py' from 'V:\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+57318 INFO: Creating base_library.zip...
+57340 INFO: Looking for dynamic libraries
+59379 INFO: Extra DLL search directories (AddDllDirectory): ['V:\\venv\\Lib\\site-packages\\PyQt5\\Qt5\\bin', 'V:\\venv\\Lib\\site-packages\\numpy.libs', 'V:\\venv\\Lib\\site-packages\\pandas.libs', 'V:\\venv\\Lib\\site-packages\\psycopg2.libs']
+59379 INFO: Extra DLL search directories (PATH): ['V:\\venv\\Lib\\site-packages\\PyQt5\\Qt5\\bin']
+61450 INFO: Warnings written to V:\.build\pyinstaller-v\main\warn-main.txt
+61589 INFO: Graph cross-reference written to V:\.build\pyinstaller-v\main\xref-main.html
+61635 INFO: checking PYZ
+61635 INFO: Building PYZ because PYZ-00.toc is non existent
+61635 INFO: Building PYZ (ZlibArchive) V:\.build\pyinstaller-v\main\PYZ-00.pyz
+62961 INFO: Building PYZ (ZlibArchive) V:\.build\pyinstaller-v\main\PYZ-00.pyz completed successfully.
+62996 INFO: checking PKG
+62996 INFO: Building PKG because PKG-00.toc is non existent
+62996 INFO: Building PKG (CArchive) MVPSportV2.pkg
+81814 INFO: Building PKG (CArchive) MVPSportV2.pkg completed successfully.
+81827 INFO: Bootloader V:\venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+81827 INFO: checking EXE
+81827 INFO: Building EXE because EXE-00.toc is non existent
+81827 INFO: Building EXE from EXE-00.toc
+81834 INFO: Copying bootloader EXE to V:\dist\MVPSportV2.exe
+81882 INFO: Copying icon to EXE
+81924 INFO: Copying 0 resources to EXE
+81924 INFO: Embedding manifest in EXE
+81967 INFO: Appending PKG archive to EXE
+81968 WARNING: Execution of '_append_data_to_exe' failed on attempt #1 / 20: PermissionError(13, 'Permission denied'). Retrying in 0.05 second(s)...
+82137 INFO: Fixing EXE headers
+82645 INFO: Building EXE from EXE-00.toc completed successfully.
+82660 INFO: Build complete! The results are available in: V:\dist

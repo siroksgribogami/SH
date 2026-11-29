@@ -1,0 +1,117 @@
+{
+  "name": "",
+  "date": "29.11.2026",
+  "location": "",
+  "categories": {
+    "33 кг": {
+      "gender": "М",
+      "age": 12,
+      "weight_min": 32.0,
+      "weight_max": 33.0,
+      "experience": "1",
+      "participants": [
+        {
+          "last_name": "Иванов",
+          "first_name": "Иван",
+          "age_text": "12",
+          "weight_text": "32",
+          "experience_text": "1",
+          "coach": "Тренер",
+          "extra": "",
+          "group_index": 0,
+          "name": "Иванов Иван",
+          "age": 12,
+          "weight": 32.0,
+          "experience": "1",
+          "gender": "М",
+          "club": "Тренер"
+        },
+        {
+          "last_name": "Петров",
+          "first_name": "Пётр",
+          "age_text": "12",
+          "weight_text": "33",
+          "experience_text": "1",
+          "coach": "Тренер",
+          "extra": "",
+          "group_index": 0,
+          "name": "Петров Пётр",
+          "age": 12,
+          "weight": 33.0,
+          "experience": "1",
+          "gender": "М",
+          "club": "Тренер"
+        }
+      ],
+      "matches": [
+        {
+          "id": "33 кг_R1_M1",
+          "wrestler1": "Иванов Иван",
+          "wrestler2": "Петров Пётр",
+          "club1": "Тренер",
+          "club2": "Тренер",
+          "completed": true,
+          "score1": 3,
+          "score2": 1,
+          "winner": "Иванов Иван",
+          "round": 1,
+          "winner_points": 1,
+          "loser_points": 0
+        }
+      ],
+      "type": "round_robin"
+    }
+  },
+  "participants": [
+    {
+      "last_name": "Иванов",
+      "first_name": "Иван",
+      "age_text": "12",
+      "weight_text": "32",
+      "experience_text": "1",
+      "coach": "Тренер",
+      "extra": "",
+      "group_index": 0,
+      "name": "Иванов Иван",
+      "age": 12,
+      "weight": 32.0,
+      "experience": "1",
+      "gender": "М",
+      "club": "Тренер"
+    },
+    {
+      "last_name": "Петров",
+      "first_name": "Пётр",
+      "age_text": "12",
+      "weight_text": "33",
+      "experience_text": "1",
+      "coach": "Тренер",
+      "extra": "",
+      "group_index": 0,
+      "name": "Петров Пётр",
+      "age": 12,
+      "weight": 33.0,
+      "experience": "1",
+      "gender": "М",
+      "club": "Тренер"
+    }
+  ],
+  "schedule": [
+    {
+      "time": "10:00",
+      "mat": 1,
+      "category": "33 кг",
+      "wrestler1": "Иванов Иван",
+      "wrestler2": "Петров Пётр",
+      "club1": "Тренер",
+      "club2": "Тренер",
+      "match_id": "33 кг_R1_M1",
+      "round": 1,
+      "status": "Завершен",
+      "completed_at": "12:44",
+      "score1": 3,
+      "score2": 1,
+      "winner": "Иванов Иван"
+    }
+  ]
+}

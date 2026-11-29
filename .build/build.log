@@ -1,0 +1,101 @@
+1224 INFO: PyInstaller: 6.18.0, contrib hooks: 2026.0
+1225 INFO: Python: 3.12.10
+1581 INFO: Platform: Windows-11-10.0.26200-SP0
+1581 INFO: Python environment: C:\Users\HONOR\Desktop\���������\.build\runtime
+1612 INFO: Module search paths (PYTHONPATH):
+['C:\\Users\\HONOR\\Desktop\\���������\\.build\\runtime\\python312.zip',
+ 'C:\\Users\\HONOR\\Desktop\\���������\\.build\\runtime',
+ 'C:\\Users\\HONOR\\Desktop\\���������\\venv\\Lib\\site-packages',
+ 'C:\\Users\\HONOR\\Desktop\\���������']
+3413 INFO: Appending 'datas' from .spec
+3414 INFO: checking Analysis
+3414 INFO: Building Analysis because Analysis-00.toc is non existent
+3414 INFO: Looking for Python shared library...
+3414 INFO: Using Python shared library: C:\Users\HONOR\Desktop\���������\.build\runtime\python312.dll
+3414 INFO: Running Analysis Analysis-00.toc
+3414 INFO: Target bytecode optimization level: 0
+3414 INFO: Initializing module dependency graph...
+3415 INFO: Initializing module graph hook caches...
+3509 INFO: Analyzing modules for base_library.zip ...
+6155 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Users\\HONOR\\Desktop\\���������\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+6210 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Users\\HONOR\\Desktop\\���������\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7768 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Users\\HONOR\\Desktop\\���������\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8627 INFO: Caching module dependency graph...
+8662 INFO: Analyzing C:\Users\HONOR\Desktop\���������\main.py
+8666 INFO: Processing standard module hook 'hook-PyQt5.py' from 'C:\\Users\\HONOR\\Desktop\\���������\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+9407 INFO: Processing standard module hook 'hook-PyQt5.QtWidgets.py' from 'C:\\Users\\HONOR\\Desktop\\���������\\venv\\Lib\\site-packages\\PyInstaller\\hooks'
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\__main__.py", line 321, in <module>
+    run()
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\__main__.py", line 215, in run
+    run_build(pyi_config, spec_file, **vars(args))
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\__main__.py", line 70, in run_build
+    PyInstaller.building.build_main.main(pyi_config, spec_file, **kwargs)
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\building\build_main.py", line 1275, in main
+    build(specfile, distpath, workpath, clean_build)
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\building\build_main.py", line 1213, in build
+    exec(code, spec_namespace)
+  File "main.spec", line 4, in <module>
+    a = Analysis(
+        ^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\building\build_main.py", line 584, in __init__
+    self.__postinit__()
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\building\datastruct.py", line 184, in __postinit__
+    self.assemble()
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\building\build_main.py", line 716, in assemble
+    program_scripts.append(self.graph.add_script(script))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\depend\analysis.py", line 283, in add_script
+    self._top_script_node = super().add_script(pathname)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\lib\modulegraph\modulegraph.py", line 1194, in add_script
+    self._process_imports(n)
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\lib\modulegraph\modulegraph.py", line 2654, in _process_imports
+    target_modules = self._safe_import_hook(*import_info, **kwargs)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\depend\analysis.py", line 477, in _safe_import_hook
+    ret_modules = super()._safe_import_hook(
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\lib\modulegraph\modulegraph.py", line 2103, in _safe_import_hook
+    target_modules = self.import_hook(
+                     ^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\lib\modulegraph\modulegraph.py", line 1279, in import_hook
+    submodule = self._safe_import_module(head, mname, submodule)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\depend\analysis.py", line 539, in _safe_import_module
+    return super()._safe_import_module(module_basename, module_name, parent_package)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\lib\modulegraph\modulegraph.py", line 1826, in _safe_import_module
+    self._process_imports(n)
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\lib\modulegraph\modulegraph.py", line 2654, in _process_imports
+    target_modules = self._safe_import_hook(*import_info, **kwargs)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\depend\analysis.py", line 385, in _safe_import_hook
+    excluded_imports = self._find_all_excluded_imports(source_module.identifier)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\depend\analysis.py", line 373, in _find_all_excluded_imports
+    excluded_imports.update(module_hook.excludedimports)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\depend\imphook.py", line 343, in __getattr__
+    self._load_hook_module()
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\depend\imphook.py", line 422, in _load_hook_module
+    self._hook_module = importlib_load_source(self.hook_module_name, self.hook_filename)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\compat.py", line 559, in importlib_load_source
+    mod_loader.exec_module(mod)
+  File "<frozen importlib._bootstrap_external>", line 999, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\hooks\hook-PyQt5.QtWidgets.py", line 14, in <module>
+    hiddenimports, binaries, datas = add_qt5_dependencies(__file__)
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\utils\hooks\qt\__init__.py", line 1313, in add_qt_dependencies
+    return qt_info.collect_module(module_name)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\utils\hooks\qt\__init__.py", line 459, in collect_module
+    binaries += self.collect_plugins(plugin_type)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\HONOR\Desktop\���������\venv\Lib\site-packages\PyInstaller\utils\hooks\qt\__init__.py", line 523, in collect_plugins
+    raise Exception(f"Qt plugin directory '{plugin_src_dir}' does not exist!")
+Exception: Qt plugin directory 'C:/Users/HONOR/Desktop/?????????/venv/Lib/site-packages/PyQt5/Qt5/plugins' does not exist!
