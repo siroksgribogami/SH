@@ -14,7 +14,6 @@ from datetime import datetime
 from core.constants import *
 from core.models import Wrestler, MatchHistory
 from core.network import NetworkManager
-from core.db import save_match_result
 from core.settings import get_settings
 from ui.widgets.scoreboard import ScoreboardWindow
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -1210,6 +1209,7 @@ class ControlPanel(QWidget):
         data = {
             'type': 'scoreboard_update',
             'mat': self.mat_number,
+            'match_id': self.current_match_id,
             'red': {
                 'name': red_name,
                 'region': getattr(self.red, 'region', ''),
@@ -1274,7 +1274,7 @@ class ControlPanel(QWidget):
    
     def send_match_control(self, command, **kwargs):
         """Отправка команды управления матчем в сеть"""
-        if self.network_manager and self.is_secondary:
+        if self.network_manager and self.is_secondary and not self.current_match_id:
             data = {'command': command, 'mat': self.mat_number, **kwargs}
             self.network_manager.send_message('match_control', data)
    
@@ -1347,6 +1347,9 @@ class ControlPanel(QWidget):
         self.blue.cautions = 0
         self.red.passivity = 0
         self.blue.passivity = 0
+        self.red.last_scored = False
+        self.blue.last_scored = False
+        self.winner = None
         self.current_period = 1
 
         # Время периода берется из настроек
@@ -1471,7 +1474,7 @@ class ControlPanel(QWidget):
                     # Автоматически запускаем перерыв между периодами
                     self.next_period()
                 else:
-                    self.determine_winner()
+                    self.end_match("Время схватки истекло")
             # Обновляем отображение и отправляем на табло
             self.update_display()
             self.send_scoreboard_update()
@@ -1636,15 +1639,15 @@ class ControlPanel(QWidget):
         self.blue.action_history.append(f"{timestamp} - {reason}")
        
         self.update_history_text()
-        self.determine_winner()
+        self.determine_winner(show_message=False)
         # После определения победителя сохраняем результат в турнирные данные
         self.update_tournament_match_result()
-        QMessageBox.information(self, "Конец матча", reason)
+        QMessageBox.information(self, "Конец матча", f"{reason}\nИтог: {self.winner}")
        
-        if self.is_secondary:
+        if self.is_secondary and not self.current_match_id:
             self.send_match_control('end_match', reason=reason)
    
-    def determine_winner(self):
+    def determine_winner(self, show_message=True):
         if self.winner:
             return
        
@@ -1671,140 +1674,30 @@ class ControlPanel(QWidget):
         self.blue.action_history.append(f"{timestamp} - {winner_text}")
        
         self.update_history_text()
-        QMessageBox.information(self, "Результат", winner_text)
-
-    def save_current_match_result(self):
-        """Сохраняет результат текущего матча перед переходом к следующему"""
-        if not self.tournament_data:
-            return
-        
-        # Ищем матч в расписании
-        schedule = self.tournament_data.get('schedule', [])
-        target_schedule_match = None
-        
-        if self.current_match_id:
-            for s_match in schedule:
-                if s_match.get('match_id') == self.current_match_id:
-                    target_schedule_match = s_match
-                    break
-        
-        if target_schedule_match:
-            # Обновляем статус в расписании
-            target_schedule_match['status'] = 'Завершен'
-            target_schedule_match['completed_at'] = datetime.now().strftime("%H:%M")
-            target_schedule_match['score1'] = self.red.points
-            target_schedule_match['score2'] = self.blue.points
-            if self.red.points > self.blue.points:
-                target_schedule_match['winner'] = self.red.name
-            elif self.blue.points > self.red.points:
-                target_schedule_match['winner'] = self.blue.name
-        
-        # Обновляем матч в категории
-        if self.current_match_category:
-            self.update_tournament_match_result(save_to_db=True, show_message=False)
-
-    def update_tournament_match_result(self, save_to_db=True, show_message=True):
-        """Обновляет результат матча в структуре tournament_data и сетке"""
-        if not self.tournament_data or not self.current_match_category:
-            return
-
-        categories = self.tournament_data.get('categories', {})
-        cat = categories.get(self.current_match_category)
-        if not cat:
-            return
-
-        matches = cat.get('matches', [])
-        target_match = None
-
-        # Поиск матча
-        if self.current_match_id:
-            for m in matches:
-                if m.get('id') == self.current_match_id:
-                    target_match = m
-                    break
-
-        if target_match is None:
-            # Поиск по именам борцов
-            for m in matches:
-                w1 = m.get('wrestler1')
-                w2 = m.get('wrestler2')
-                if (w1 == self.current_match_w1 and w2 == self.current_match_w2) or \
-                   (w1 == self.current_match_w2 and w2 == self.current_match_w1):
-                    target_match = m
-                    break
-
-        if target_match is None:
-            return
-
-        # Записываем счет
-        red_name = self.red.name
-        blue_name = self.blue.name
-
-        # Определяем, кто в матче был wrestler1, а кто wrestler2
-        if target_match.get('wrestler1') == red_name and target_match.get('wrestler2') == blue_name:
-            target_match['score1'] = self.red.points
-            target_match['score2'] = self.blue.points
-        elif target_match.get('wrestler1') == blue_name and target_match.get('wrestler2') == red_name:
-            target_match['score1'] = self.blue.points
-            target_match['score2'] = self.red.points
-        else:
-            # Если имена не совпадают, записываем как есть
-            target_match['score1'] = self.red.points
-            target_match['score2'] = self.blue.points
-
-        # Помечаем матч как завершенный
-        target_match['completed'] = True
-
-        # Определяем победителя (1 балл за победу, 0 за поражение)
-        if self.red.points > self.blue.points:
-            target_match['winner'] = red_name
-            target_match['winner_points'] = 1
-            target_match['loser_points'] = 0
-        elif self.blue.points > self.red.points:
-            target_match['winner'] = blue_name
-            target_match['winner_points'] = 1
-            target_match['loser_points'] = 0
-        else:
-            # Ничья
-            target_match['winner'] = None
-            target_match['winner_points'] = 0
-            target_match['loser_points'] = 0
-
-        # Обновляем расписание
-        if 'schedule' in self.tournament_data:
-            for s_match in self.tournament_data['schedule']:
-                if s_match.get('match_id') == target_match.get('id'):
-                    s_match['winner'] = target_match.get('winner')
-                    s_match['status'] = 'Завершен'
-                    s_match['completed_at'] = datetime.now().strftime("%H:%M")
-                    break
-
-        # Сохраняем результат матча в БД (безопасно, с перехватом ошибок)
-        if save_to_db:
-            try:
-                save_match_result(self.tournament_data, self.current_match_category, target_match)
-            except Exception as e:
-                print(f"[DB] Ошибка при сохранении результата матча: {e}")
-
-        # Обновляем вкладку сетки, если она открыта
-        main_window = self.window()
-        if hasattr(main_window, 'bracket_window') and main_window.bracket_window:
-            main_window.bracket_window.update_bracket(self.current_match_category)
-        
-        # Обновляем все открытые окна сеток в реальном времени
-        from ui.widgets.tournament_manager import BracketWindow
-        for widget in QApplication.allWidgets():
-            if isinstance(widget, BracketWindow):
-                if hasattr(widget, 'current_category') and widget.current_category == self.current_match_category:
-                    widget.update_bracket(self.current_match_category)
-        
         if show_message:
-            # Предлагаем загрузить следующий матч
-            reply = QMessageBox.question(self, "Матч завершен", 
-                                        "Загрузить следующий матч?",
-                                        QMessageBox.Yes | QMessageBox.No)
-            if reply == QMessageBox.Yes:
-                QTimer.singleShot(500, self.load_next_match)  # Небольшая задержка для завершения обновлений
+            QMessageBox.information(self, "Результат", winner_text)
+
+    def update_tournament_match_result(self):
+        if not self.tournament_data or not self.current_match_category or not self.current_match_id:
+            return
+
+        category = self.tournament_data["categories"].get(self.current_match_category, {})
+        match = next((item for item in category.get("matches", [])
+                      if item.get("id") == self.current_match_id), None)
+        if not match:
+            return
+        main_window = self.window()
+        if not hasattr(main_window, "save_scheduled_result"):
+            return
+
+        names = (match.get("wrestler1"), match.get("wrestler2"))
+        scores = {self.red.name: self.red.points, self.blue.name: self.blue.points}
+        if not all(name in scores for name in names):
+            return
+        winner = {"Красный": self.red.name,
+                  "Синий": self.blue.name}.get(self.winner)
+        main_window.save_scheduled_result(self.current_match_category, match,
+                                          tuple(scores[name] for name in names), winner)
 
     def update_category_points(self, category, match):
         """Обновляет общие очки участников в категории"""
@@ -2043,11 +1936,6 @@ class ControlPanel(QWidget):
             QMessageBox.warning(self, "Внимание", "Нет данных о турнире")
             return
         
-        # Сохраняем результат текущего матча перед переходом к следующему
-        if self.current_match_id or (self.current_match_w1 and self.current_match_w2):
-            self.save_current_match_result()
-        
-        # Очищаем историю и сбрасываем данные для нового матча
         self.reset_all_data()
         
         # Сначала пытаемся использовать расписание

@@ -39,43 +39,49 @@ class NetworkManager:
                 except OSError:
                     client.close()
 
-    def start_server(self, host='0.0.0.0'):
+    def start_server(self, host='0.0.0.0', port=NETWORK_PORT):
         """Запуск сервера"""
         try:
             self.is_server = True
             self.running = True
             self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            self.server_socket.bind((host, NETWORK_PORT))
+            self.server_socket.bind((host, port))
             self.server_socket.listen(5)
             
             # Запуск потока для принятия подключений
             accept_thread = threading.Thread(target=self._accept_connections)
             accept_thread.daemon = True
             accept_thread.start()
-            print(f"Сервер запущен на {host}:{NETWORK_PORT}")
+            print(f"Сервер запущен на {host}:{port}")
             return True
         except Exception as e:
             print(f"Ошибка запуска сервера: {e}")
+            self.running = False
+            self.is_server = False
+            if self.server_socket is not None:
+                self.server_socket.close()
+                self.server_socket = None
             return False
     
-    def connect_to_server(self, host):
+    def connect_to_server(self, host, port=NETWORK_PORT):
         """Подключение к серверу"""
         try:
             self.is_server = False
             self.running = True
-            client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            client_socket.connect((host, NETWORK_PORT))
+            client_socket = socket.create_connection((host, port), timeout=1)
+            client_socket.settimeout(None)
             self.client_sockets.append(client_socket)
             
             # Запуск потока для приема сообщений
             receive_thread = threading.Thread(target=self._receive_messages, args=(client_socket,))
             receive_thread.daemon = True
             receive_thread.start()
-            print(f"Успешно подключено к серверу {host}:{NETWORK_PORT}")
+            print(f"Успешно подключено к серверу {host}:{port}")
             return True
         except Exception as e:
-            print(f"Ошибка подключения к серверу {host}:{NETWORK_PORT}: {e}")
+            self.running = False
+            print(f"Ошибка подключения к серверу {host}:{port}: {e}")
             return False
     
     def _accept_connections(self):
@@ -129,7 +135,7 @@ class NetworkManager:
         if message_type in self.message_handlers:
             self.message_handlers[message_type](message, client_socket)
     
-    def send_message(self, message_type, data):
+    def send_message(self, message_type, data, recipient=None):
         """Отправка сообщения"""
         message = {
             'type': message_type,
@@ -140,7 +146,11 @@ class NetworkManager:
         try:
             message_bytes = json.dumps(message, default=str).encode('utf-8')
             
-            self._send_to_clients(message_bytes)
+            if recipient is None:
+                self._send_to_clients(message_bytes)
+            else:
+                with self.send_lock:
+                    recipient.sendall(message_bytes)
         except Exception as e:
             print(f"Ошибка отправки сообщения: {e}")
     

@@ -11,11 +11,10 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
                              QHeaderView, QCheckBox, QSplitter, QMenuBar, QMenu,
                              QAction, QShortcut, QApplication, QInputDialog, QTextEdit,
                              QDialog, QDialogButtonBox, QWidgetAction, QComboBox)
-from PyQt5.QtCore import Qt, QMimeData, pyqtSignal
+from PyQt5.QtCore import Qt, QMimeData, QSignalBlocker, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QKeySequence, QFont, QClipboard
 from core.utils import create_bracket, generate_schedule
 from core.settings import get_settings
-from ui.widgets.tournament_manager import TournamentManager
 import math
 
 class ExcelImporter(QWidget):
@@ -130,6 +129,9 @@ class ExcelImporter(QWidget):
         self.file_label.setText(filename)
         try:
             suffix = Path(filename).suffix.lower()
+            if suffix in (".xlsx", ".csv") and self.load_category_table(filename, suffix):
+                self.generate_tournament()
+                return
 
             if suffix in [".xlsx", ".xls"]:
                 engine = "xlrd" if suffix == ".xls" else "openpyxl"
@@ -222,6 +224,31 @@ class ExcelImporter(QWidget):
             self.generate_tournament()
         except Exception as e:
             QMessageBox.critical(self, "Ошибка", f"Не удалось загрузить файл: {str(e)}")
+
+    def load_category_table(self, filename, suffix):
+        if suffix == ".xlsx":
+            table = pd.read_excel(filename, dtype=str, keep_default_na=False)
+        else:
+            for encoding in ("utf-8-sig", "cp1251"):
+                try:
+                    table = pd.read_csv(filename, encoding=encoding, sep=None, engine="python",
+                                        dtype=str, keep_default_na=False)
+                    break
+                except UnicodeDecodeError:
+                    continue
+                except (pd.errors.EmptyDataError, pd.errors.ParserError):
+                    return False
+            else:
+                return False
+        aliases = {"фио": "name", "категория": "category", "возраст": "age", "вес": "weight",
+                   "клуб": "club", "весовая категория": "weight_group"}
+        table.columns = [aliases.get(str(column).strip().lower(), str(column).strip().lower())
+                         for column in table.columns]
+        if not {"name", "category"} <= set(table.columns):
+            return False
+        self.tournament_data = table.to_dict("records")
+        self.excel_editor.load_dataframe(table)
+        return True
 
     def load_from_mvpsportsite(self):
         """Загрузка данных турнира из MVPSportSite"""
@@ -550,7 +577,11 @@ class ExcelImporter(QWidget):
             return
         
         # Автоматическое создание категорий на основе данных
-        tournament_brackets = self.create_categories_automatically()
+        try:
+            tournament_brackets = self.create_categories_automatically()
+        except (ValueError, TypeError, OverflowError) as error:
+            QMessageBox.warning(self, "Проверьте данные", f"Не удалось сформировать категории: {error}")
+            return
         print(f"Создано категорий: {len(tournament_brackets)}")
         total_matches = sum(len(cat.get('matches', [])) for cat in tournament_brackets.values())
         print(f"Всего матчей в категориях: {total_matches}")
@@ -608,7 +639,8 @@ class ExcelImporter(QWidget):
         # АВТОМАТИЧЕСКАЯ ПЕРЕДАЧА ДАННЫХ В МЕНЕДЖЕР ТУРНИРА
         main_window = self.window()
         if hasattr(main_window, 'set_tournament_data'):
-            main_window.set_tournament_data(tournament_info)
+            if main_window.set_tournament_data(tournament_info) is False:
+                return
             # АВТОМАТИЧЕСКОЕ ОТКРЫТИЕ МЕНЕДЖЕРА ТУРНИРА
             if hasattr(main_window, 'open_tournament_manager_tab'):
                 main_window.open_tournament_manager_tab()
@@ -633,11 +665,19 @@ class ExcelImporter(QWidget):
             QMessageBox.critical(self, "Ошибка", f"Не удалось прочитать JSON: {e}")
             return
 
-        if not isinstance(tournament_info, dict) or 'categories' not in tournament_info:
+        if (not isinstance(tournament_info, dict) or not isinstance(tournament_info.get('categories'), dict)
+                or not all(isinstance(group, dict) and isinstance(group.get("participants"), list)
+                           for group in tournament_info["categories"].values())):
             QMessageBox.critical(self, "Ошибка", "Некорректный формат файла турнира")
             return
 
-        self.tournament_data = tournament_info.get('participants', [])
+        self.tournament_data = tournament_info.setdefault('participants', [
+            {**person, "category": category} for category, group in tournament_info["categories"].items()
+            for person in group["participants"] if isinstance(person, dict) and person.get("name") != "ПРОПУСК"
+        ])
+        if "schedule" not in tournament_info:
+            n_mats = get_settings().get("tournament", "number_of_mats", 2)
+            generate_schedule(tournament_info, n_mats=n_mats)
         # Загружаем данные участников в редактор, если есть
         if self.tournament_data:
             df_preview = pd.DataFrame(self.tournament_data)
@@ -650,20 +690,8 @@ class ExcelImporter(QWidget):
 
         main_window = self.window()
         if hasattr(main_window, 'set_tournament_data'):
-            main_window.set_tournament_data(tournament_info)
-            # Передаем данные в менеджер турнира, если он уже открыт
-            for i in range(main_window.tab_widget.count()):
-                widget = main_window.tab_widget.widget(i)
-                if isinstance(widget, TournamentManager):
-                    widget.tournament_data = tournament_info
-                    widget.tournament_label.setText(f"Загружен: {tournament_info.get('name', 'Без имени')}")
-                    widget.update_tournament_info()
-                    widget.update_categories_lists()
-                    widget.generate_tournament_schedule()
-                    widget.info_group.setVisible(True)
-                    widget.management_group.setVisible(True)
-                    widget.matches_group.setVisible(True)
-                    break
+            if main_window.set_tournament_data(tournament_info) is False:
+                return
             if hasattr(main_window, 'open_tournament_manager_tab'):
                 main_window.open_tournament_manager_tab()
         self.file_label.setText(filename)
@@ -681,6 +709,27 @@ class ExcelImporter(QWidget):
         """
 
         # Если включена группировка по пустым строкам и есть group_index — используем её
+        if any("category" in person for person in self.tournament_data):
+            groups = {}
+            seen = set()
+            for line, raw in enumerate(self.tournament_data, 2):
+                person = dict(raw)
+                name = str(person.get("name") or "").strip()
+                category = str(person.get("category") or "").strip()
+                if not name and not category:
+                    continue
+                key = (name.casefold(), category.casefold())
+                if not name or not category or name.upper() == "ПРОПУСК" or key in seen:
+                    raise ValueError(f"Строка {line}: проверьте ФИО, категорию и дубликаты.")
+                seen.add(key)
+                weight = str(person.get("weight") or "").strip().lower().removesuffix("кг").replace(",", ".")
+                person.update(name=name, category=category, weight=float(weight) if weight else None)
+                if person["weight"] is not None and (not math.isfinite(person["weight"]) or person["weight"] <= 0):
+                    raise ValueError(f"Строка {line}: проверьте вес.")
+                groups.setdefault(category, []).append(person)
+            if not groups:
+                raise ValueError("В таблице нет участников.")
+            return {category: create_bracket(people[:], category) for category, people in groups.items()}
         if (
             hasattr(self, "use_group_by_empty_rows")
             and self.use_group_by_empty_rows.isChecked()
@@ -1188,7 +1237,10 @@ class ExcelEditor(QWidget):
 
     def load_dataframe(self, df):
         """Загрузка данных из DataFrame"""
-        self.df = df.copy()
+        self.df = df.astype(object)
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self.update_undo_actions()
         self.update_table_from_df()
         self.save_action.setEnabled(True)
         self.export_action.setEnabled(True)
@@ -1199,6 +1251,7 @@ class ExcelEditor(QWidget):
         if self.df is None:
             return
 
+        blocker = QSignalBlocker(self.table)
         rows, cols = self.df.shape
         self.table.setRowCount(rows)
         self.table.setColumnCount(cols)
@@ -1219,6 +1272,7 @@ class ExcelEditor(QWidget):
 
         # Автоподбор ширины столбцов
         self.table.resizeColumnsToContents()
+        blocker.unblock()
 
     def on_item_changed(self, item):
         """Обработчик изменения ячейки"""
@@ -1229,20 +1283,34 @@ class ExcelEditor(QWidget):
         new_value = item.text()
 
         # Сохраняем старое значение для отмены
-        old_value = self.df.iloc[row, col]
-        if pd.isna(old_value):
-            old_value = ""
-        else:
-            old_value = str(old_value)
-
-        if old_value != new_value:
+        old_value = self.df.iat[row, col]
+        old_text = "" if pd.isna(old_value) else str(old_value)
+        if old_text != new_value:
+            value = new_value or None
+            column = self.df.columns[col]
+            try:
+                if value is not None and column in ("age", "group_index"):
+                    value = int(value)
+                elif value is not None and column == "weight":
+                    value = float(value.replace(",", "."))
+                    if not math.isfinite(value) or value < 0:
+                        raise ValueError
+            except ValueError:
+                blocker = QSignalBlocker(self.table)
+                item.setText(old_text)
+                blocker.unblock()
+                self.status_label.setText(f"Строка {row + 1}: введите корректное число.")
+                return
             # Добавляем в стек отмены
-            self.undo_stack.append(('edit_cell', row, col, old_value, new_value))
+            self.undo_stack.append(('edit_cell', row, col, old_value, value))
             self.redo_stack.clear()
             self.update_undo_actions()
 
             # Обновляем DataFrame
-            self.df.iloc[row, col] = new_value if new_value else None
+            self.df.iat[row, col] = value
+            blocker = QSignalBlocker(self.table)
+            item.setText("" if value is None else str(value))
+            blocker.unblock()
             self.data_changed.emit()
 
     def on_selection_changed(self):
@@ -1272,8 +1340,10 @@ class ExcelEditor(QWidget):
 
         if action_type == 'edit_cell':
             _, row, col, old_value, new_value = action
-            self.df.iloc[row, col] = old_value if old_value else None
-            self.table.item(row, col).setText(old_value)
+            self.df.iat[row, col] = old_value
+            blocker = QSignalBlocker(self.table)
+            self.table.item(row, col).setText("" if pd.isna(old_value) else str(old_value))
+            blocker.unblock()
             self.redo_stack.append(action)
 
         self.update_undo_actions()
@@ -1289,8 +1359,10 @@ class ExcelEditor(QWidget):
 
         if action_type == 'edit_cell':
             _, row, col, old_value, new_value = action
-            self.df.iloc[row, col] = new_value if new_value else None
-            self.table.item(row, col).setText(new_value)
+            self.df.iat[row, col] = new_value
+            blocker = QSignalBlocker(self.table)
+            self.table.item(row, col).setText("" if new_value is None else str(new_value))
+            blocker.unblock()
             self.undo_stack.append(action)
 
         self.update_undo_actions()

@@ -1,14 +1,44 @@
 import json
+from copy import deepcopy
 from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
                              QPushButton, QGroupBox, QListWidget, QComboBox, QTableWidget, 
                              QTableWidgetItem, QHeaderView, QMessageBox, QFileDialog, 
-                             QTabWidget, QLineEdit, QTextEdit, QInputDialog, QApplication)
+                             QTabWidget, QLineEdit, QTextEdit, QInputDialog, QApplication, QDialog)
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QBrush, QColor
 from core.utils import create_bracket, generate_schedule
 from core.settings import get_settings
-from ui.dialogs.wrestler_dialogs import AddWrestlerDialog, MoveWrestlerDialog
+from core.tournament import category_counts, ensure_roster_editable, transfer
+from ui.dialogs.wrestler_dialogs import AddWrestlerDialog
 from ui.dialogs.category_dialogs import CategoryEditDialog
+
+
+def transfer_participant(parent, tournament, source, wrestler, exchange=False):
+    categories = tournament["categories"]
+    options = [name for name, group in categories.items() if name != source and
+               (not exchange or any(person.get("name") != "ПРОПУСК" for person in group["participants"]))]
+    try:
+        ensure_roster_editable(tournament)
+        if not options:
+            raise ValueError("Нет подходящей категории.")
+        target, accepted = QInputDialog.getItem(parent, "Перенос между сетками", "Категория", options, editable=False)
+        if not accepted:
+            return None
+        other = None
+        if exchange:
+            names = [person["name"] for person in categories[target]["participants"] if person["name"] != "ПРОПУСК"]
+            other, accepted = QInputDialog.getItem(parent, "Обмен участниками", "Участник", names, editable=False)
+            if not accepted:
+                return None
+        updated = deepcopy(tournament)
+        transfer(updated, source, wrestler, target, other, get_settings().get("tournament", "number_of_mats", 2))
+        main = next((widget for widget in (parent.window(), parent.window().parent())
+                     if hasattr(widget, "set_tournament_data")), None)
+        return updated if main and main.set_tournament_data(updated) else None
+    except ValueError as error:
+        QMessageBox.warning(parent, "Категории", str(error))
+        return None
+
 
 class SecretaryWindow(QMainWindow):
     def __init__(self, tournament_data, network_manager, parent=None):
@@ -45,6 +75,11 @@ class SecretaryWindow(QMainWindow):
         part_layout = QVBoxLayout(part_tab)
         self.setup_participants_tab(part_layout)
         tabs.addTab(part_tab, "Участники")
+        self.matrix = QTableWidget()
+        self.matrix.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.matrix.setAlternatingRowColors(True)
+        tabs.addTab(self.matrix, "Матрица возраста и веса")
+        self.refresh_matrix()
 
         # --- Кнопки сохранения ---
         save_layout = QHBoxLayout()
@@ -73,7 +108,7 @@ class SecretaryWindow(QMainWindow):
     
     def setup_categories_tab(self, layout):
         # Убираем старый список — всё будет в отдельной вкладке
-        open_btn = QPushButton("Открыть редактор категорийн")
+        open_btn = QPushButton("Открыть редактор категорий")
         open_btn.setObjectName("secretary-open-btn")
         open_btn.clicked.connect(self.open_categories_manager)
         layout.addWidget(open_btn)
@@ -98,6 +133,9 @@ class SecretaryWindow(QMainWindow):
         move_btn = QPushButton("Переместить")
         move_btn.clicked.connect(self.move_wrestler)
         btn_layout.addWidget(move_btn)
+        exchange_btn = QPushButton("Обменять")
+        exchange_btn.clicked.connect(lambda: self.move_wrestler(exchange=True))
+        btn_layout.addWidget(exchange_btn)
 
         layout.addLayout(btn_layout)
 
@@ -112,9 +150,12 @@ class SecretaryWindow(QMainWindow):
             self.cat_list.addItem(item)
 
     def update_categories_combo(self):
+        selected = self.part_cat_combo.currentText()
         self.part_cat_combo.clear()
         for name in self.tournament_data['categories'].keys():
             self.part_cat_combo.addItem(name)
+        if selected in self.tournament_data['categories']:
+            self.part_cat_combo.setCurrentText(selected)
         if self.part_cat_combo.count() > 0:
             self.update_participants_list()
 
@@ -188,6 +229,11 @@ class SecretaryWindow(QMainWindow):
         cat = self.part_cat_combo.currentText()
         if not cat:
             return
+        try:
+            ensure_roster_editable(self.tournament_data)
+        except ValueError as error:
+            QMessageBox.warning(self, "Категории", str(error))
+            return
         dialog = AddWrestlerDialog(self.tournament_data['date'], self)
         if dialog.exec_() == QDialog.Accepted:
             data = dialog.get_data()
@@ -195,35 +241,39 @@ class SecretaryWindow(QMainWindow):
             self.tournament_data['participants'].append(data)
             self.tournament_data['categories'][cat]['participants'].append(data)
             self.regenerate_bracket(cat)
-            self.update_participants_list()
+            self.generate_schedule()
+            self.broadcast_update()
 
-    def move_wrestler(self):
+    def move_wrestler(self, exchange=False):
         cat = self.part_cat_combo.currentText()
         item = self.part_list.currentItem()
         if not cat or not item:
             return
-        name = item.text()
-        dialog = MoveWrestlerDialog(self.tournament_data['categories'], cat, self)
-        if dialog.exec_() == QDialog.Accepted:
-            target = dialog.get_target()
-            if target == cat:
-                return
-            # Перемещение
-            wrestler = None
-            for i, p in enumerate(self.tournament_data['categories'][cat]['participants']):
-                if p['name'] == name:
-                    wrestler = self.tournament_data['categories'][cat]['participants'].pop(i)
-                    break
-            if wrestler:
-                wrestler['category'] = target
-                self.tournament_data['categories'][target]['participants'].append(wrestler)
-                for p in self.tournament_data['participants']:
-                    if p['name'] == name:
-                        p['category'] = target
-                        break
-                self.regenerate_bracket(cat)
-                self.regenerate_bracket(target)
-                self.update_participants_list()
+        transfer_participant(self, self.tournament_data, cat, item.text(), exchange)
+
+    def set_tournament_data(self, tournament):
+        self.tournament_data = tournament
+        self.update_categories_combo()
+        self.refresh_matrix()
+
+    def refresh_matrix(self):
+        counts = category_counts(self.tournament_data)
+        ages = sorted({age for age, _, _ in counts}, key=lambda age: (not age[0].isdigit(), age.zfill(3)))
+        categories = list(dict.fromkeys((category, weight) for _, category, weight in counts))
+        categories += [(name, "") for name in self.tournament_data["categories"]
+                       if all(category != name for category, _ in categories)]
+        self.matrix.setRowCount(len(ages))
+        self.matrix.setColumnCount(len(categories) + 1)
+        self.matrix.setHorizontalHeaderLabels(
+            [f"{category} · {weight}" if weight else category for category, weight in categories] + ["Всего"])
+        self.matrix.setVerticalHeaderLabels(["Возраст не указан" if age == "—" else age for age in ages])
+        for row, age in enumerate(ages):
+            values = [counts[age, category, weight] for category, weight in categories]
+            for column, count in enumerate([*values, sum(values)]):
+                cell = QTableWidgetItem(str(count))
+                cell.setTextAlignment(Qt.AlignCenter)
+                self.matrix.setItem(row, column, cell)
+        self.matrix.resizeColumnsToContents()
 
     def regenerate_bracket(self, cat):
         wrestlers = self.tournament_data['categories'][cat]['participants']
@@ -232,6 +282,11 @@ class SecretaryWindow(QMainWindow):
         self.tournament_data['categories'][cat]['type'] = bracket['type']
 
     def regenerate_all(self):
+        try:
+            ensure_roster_editable(self.tournament_data)
+        except ValueError as error:
+            QMessageBox.warning(self, "Категории", str(error))
+            return
         for cat in self.tournament_data['categories']:
             self.regenerate_bracket(cat)
         self.generate_schedule()
@@ -248,8 +303,8 @@ class SecretaryWindow(QMainWindow):
 
     def broadcast_update(self):
         """Отправляет обновлённые данные турнира всем клиентам"""
-        if self.network_manager and self.network_manager.is_server:
-            self.network_manager.send_message('tournament_update', self.tournament_data)
+        if self.parent():
+            self.parent().set_tournament_data(self.tournament_data)
 
     def save_tournament(self):
         filename, _ = QFileDialog.getSaveFileName(self, "Сохранить", "", "JSON (*.json)")
@@ -530,24 +585,7 @@ class CategoriesManagerTab(QWidget):
             self.broadcast_update()
 
     def move_wrestler(self, wrestler_name):
-        dialog = MoveWrestlerDialog(self.tournament_data['categories'], self.expanded_category, self)
-        if dialog.exec_() == QDialog.Accepted:
-            target = dialog.get_target()
-            if target == self.expanded_category:
-                return
-            # Перемещение
-            for i, p in enumerate(self.tournament_data['categories'][self.expanded_category]['participants']):
-                if p['name'] == wrestler_name:
-                    moved = self.tournament_data['categories'][self.expanded_category]['participants'].pop(i)
-                    break
-            moved['category'] = target
-            self.tournament_data['categories'][target]['participants'].append(moved)
-            for p in self.tournament_data['participants']:
-                if p['name'] == wrestler_name:
-                    p['category'] = target
-                    break
-            self.show_category_details(self.expanded_category)
-            self.broadcast_update()
+        transfer_participant(self, self.tournament_data, self.expanded_category, wrestler_name)
 
     def broadcast_update(self):
         if self.network_manager and self.network_manager.is_server:

@@ -12,7 +12,7 @@ from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QScreen, QPainter, QPen, QBrush, QColor, QPixmap
 from core.utils import create_bracket, generate_schedule, get_wrestler_club
 from core.settings import get_settings
-from ui.dialogs.wrestler_dialogs import AddWrestlerDialog, MoveWrestlerDialog
+from ui.dialogs.wrestler_dialogs import AddWrestlerDialog
 from ui.dialogs.category_dialogs import CategoryEditDialog
 from PyQt5.QtWidgets import QGraphicsView, QGraphicsScene, QGraphicsRectItem, QGraphicsTextItem, QColorDialog
 from PyQt5.QtNetwork import QTcpServer, QTcpSocket, QHostAddress
@@ -1614,34 +1614,12 @@ class TournamentManager(QWidget):
             self.generate_tournament_schedule()
 
     def move_wrestler(self):
-        cat_item = self.categories_list.currentItem()
-        part_item = self.participants_list.currentItem()
-        if not cat_item or not part_item:
-            return
-        current_cat = cat_item.text()
-        name = part_item.text()
+        from ui.widgets.secretary import transfer_participant
 
-        dialog = MoveWrestlerDialog(self.tournament_data['categories'], current_cat, self)
-        if dialog.exec_() == QDialog.Accepted:
-            target_cat = dialog.get_target()
-            if target_cat == current_cat:
-                return
-
-            for i, p in enumerate(self.tournament_data['categories'][current_cat]['participants']):
-                if p['name'] == name:
-                    moved = self.tournament_data['categories'][current_cat]['participants'].pop(i)
-                    break
-
-            for p in self.tournament_data['participants']:
-                if p['name'] == name:
-                    p['category'] = target_cat
-                    break
-
-            self.tournament_data['categories'][target_cat]['participants'].append(moved)
-            self.regenerate_bracket(current_cat)
-            self.regenerate_bracket(target_cat)
-            self.on_category_selected(cat_item, None)
-            self.generate_tournament_schedule()
+        category = self.categories_list.currentItem()
+        person = self.participants_list.currentItem()
+        if category and person:
+            transfer_participant(self, self.tournament_data, category.text(), person.text())
 
     def change_wrestler_color(self):
         """Изменение цвета участника с обновлением расписаний."""

@@ -35,6 +35,10 @@ button:disabled { opacity: .55; cursor: default; }
 .roster-row strong { min-width: min(100%, 10rem); align-self: center; }
 .roster-row input[type=checkbox] { min-height: 1rem; justify-self: start; }
 .roster-row input[type=number] { width: 7rem; }
+.table-scroll { overflow: auto; margin: .75rem 0 1rem; }
+.table-scroll table { border-collapse: collapse; width: 100%; }
+.table-scroll th, .table-scroll td { border: 1px solid #dce3ec; padding: .5rem; text-align: left; }
+.table-scroll thead { background: #eaf0f8; }
 .section-heading { margin: 1.5rem 0 .75rem; }
 .section-heading h2 { margin: 0 auto 0 0; align-self: center; }
 .mat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 1rem; }

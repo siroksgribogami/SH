@@ -1,6 +1,10 @@
 # Программа проведения турниров
 
-## Запуск
+## Настольные приложения
+
+На компьютере секретариата запустите [MVPSportV2-Secretariat.exe](dist/MVPSportV2-Secretariat.exe). На судейских компьютерах запустите [MVPSportV2-MatDesk.exe](dist/MVPSportV2-MatDesk.exe) и введите адрес из окна секретариата. [Инструкция для настольной версии](docs/DESKTOP_APPS.md)
+
+## Сетевая версия с браузерным секретариатом
 
 1. На компьютере секретариата запустите [TournamentServer.exe](releases/pilot/TournamentServer.exe).
 2. На каждом судейском компьютере запустите [MatDesk.exe](releases/pilot/MatDesk.exe).

@@ -2,10 +2,12 @@ import argparse
 import csv
 import hmac
 import json
+import re
 import secrets
 import sqlite3
 import sys
 import webbrowser
+from collections import Counter
 from contextlib import closing
 from datetime import datetime
 from io import BytesIO, StringIO
@@ -13,6 +15,7 @@ from pathlib import Path
 from threading import Lock
 from time import time
 from uuid import uuid4
+from xml.etree.ElementTree import ParseError
 
 from flask import Flask, abort, jsonify, render_template, request, send_file, url_for
 from werkzeug.exceptions import HTTPException
@@ -20,12 +23,24 @@ from werkzeug.exceptions import HTTPException
 from projects.shared.scheduling import create_bracket, generate_schedule, get_local_ip
 
 
+def optional_number(value, maximum, integer=False):
+    if value is None or value == "":
+        return None
+    try:
+        number = (int if integer else float)(str(value).replace(",", "."))
+    except ValueError:
+        number = None
+    if number is None or not 0 < number <= maximum:
+        raise ValueError("Проверьте возраст и вес.")
+    return number
+
+
 def import_roster(file):
     if file.filename.lower().endswith(".json"):
         source = json.load(file.stream)
         if not isinstance(source, dict) or not isinstance(source.get("categories"), dict):
             raise ValueError("В JSON турнира отсутствуют категории.")
-        rows = [("name", "category", "club")]
+        rows = [("name", "category", "club", "age", "weight", "weight_group")]
         for category, group in source["categories"].items():
             if not isinstance(group, dict) or not isinstance(group.get("participants"), list):
                 raise ValueError(f"В категории «{category}» отсутствует список участников.")
@@ -33,7 +48,8 @@ def import_roster(file):
                 if not isinstance(person, dict):
                     raise ValueError(f"Проверьте участников категории «{category}».")
                 if person.get("name") != "ПРОПУСК":
-                    rows.append((person.get("name"), category, person.get("club")))
+                    rows.append((person.get("name"), category, person.get("club"), person.get("age"),
+                                 person.get("weight"), person.get("weight_group")))
     elif file.filename.lower().endswith(".xlsx"):
         from openpyxl import load_workbook
 
@@ -42,12 +58,12 @@ def import_roster(file):
 
         try:
             workbook = load_workbook(BytesIO(file.read()), read_only=True, data_only=True)
-        except (BadZipFile, InvalidFileException, KeyError, OSError) as error:
+            try:
+                rows = list(workbook.active.values)
+            finally:
+                workbook.close()
+        except (BadZipFile, InvalidFileException, KeyError, OSError, ParseError) as error:
             raise ValueError("Не удалось прочитать книгу XLSX.") from error
-        try:
-            rows = list(workbook.active.values)
-        finally:
-            workbook.close()
     elif file.filename.lower().endswith(".csv"):
         raw = file.read()
         try:
@@ -60,7 +76,8 @@ def import_roster(file):
         raise ValueError("Выберите CSV, XLSX или JSON.")
 
     roster = {}
-    aliases = {"имя": "name", "фио": "name", "категория": "category", "клуб": "club"}
+    aliases = {"имя": "name", "фио": "name", "категория": "category", "клуб": "club",
+               "возраст": "age", "вес": "weight", "весовая категория": "weight_group"}
     if not rows:
         raise ValueError("Файл пуст.")
     headers = [str(value or "").strip().lower() for value in rows[0]]
@@ -79,11 +96,33 @@ def import_roster(file):
         if key in seen:
             raise ValueError(f"Строка {line}: повтор ФИО в категории.")
         seen.add(key)
+        try:
+            age = optional_number(fields.get("age"), 120, integer=True)
+            weight = optional_number(fields.get("weight"), 500)
+        except ValueError as error:
+            raise ValueError(f"Строка {line}: {error}") from error
         roster[uuid4().hex] = {"name": name, "category": category, "club": fields.get("club", ""),
-                               "admitted": False, "weight": None}
+                               "admitted": False, "weight": weight, "age": age,
+                               "weight_group": fields.get("weight_group", "")}
     if not roster:
         raise ValueError("В файле нет заявок.")
     return roster
+
+
+def category_matrix(roster):
+    groups = {}
+    for person in roster.values():
+        category = person["category"]
+        age_match = re.search(r"\b(\d{1,2}(?:\s*[-–]\s*\d{1,2})?)\s*(?:лет|год(?:а)?)\b", category, re.I)
+        weight_match = re.search(r"([+−-]?\d+(?:[.,]\d+)?)\s*кг\b", category, re.I)
+        age = (age_match[1].replace("–", "-").replace(" ", "") if age_match
+               else str(person.get("age") or "—"))
+        weight = person.get("weight_group") or (f"{weight_match[1]} кг" if weight_match else "—")
+        key = (age, weight, category)
+        cell = groups.setdefault(key, {"age": age, "weight": weight, "category": category, "total": 0, "admitted": 0})
+        cell["total"] += 1
+        cell["admitted"] += int(person["admitted"])
+    return list(groups.values())
 
 
 def create_matches(roster, mats, start, duration):
@@ -91,12 +130,14 @@ def create_matches(roster, mats, start, duration):
     for person in roster.values():
         if person["admitted"]:
             grouped.setdefault(person["category"], []).append(person)
-    categories = {name: create_bracket(people, name, "round_robin") for name, people in grouped.items()}
     if any(len(people) > 5 for people in grouped.values()):
         raise ValueError("Пилот поддерживает круговую систему до 5 допущенных в категории.")
+    categories = {name: create_bracket(people, name, "round_robin") for name, people in grouped.items()}
     schedule = generate_schedule({"categories": categories}, start, duration, mats)
     if not schedule:
         raise ValueError("Для жеребьёвки допустите хотя бы двух участников одной категории.")
+    if max(Counter(row["mat"] for row in schedule).values()) * duration > 1440:
+        raise ValueError("Расписание превышает сутки. Сократите слот или добавьте ковры.")
     return {uuid4().hex: {"category": row["category"], "red": row["wrestler1"],
                          "blue": row["wrestler2"], "time": row["time"], "mat": row["mat"],
                          "round": row["round"], "status": "waiting", "version": 1}
@@ -222,7 +263,8 @@ def create_app(database, admin_key, mat_keys):
     def admin_state():
         authorize(admin_key)
         state = transact()
-        return jsonify(**public_state(state), roster=state["roster"], mats=sorted(mat_keys))
+        return jsonify(**public_state(state), roster=state["roster"], mats=sorted(mat_keys),
+                       matrix=category_matrix(state["roster"]))
 
     @app.get("/api/admin/results.csv")
     def export_results():
@@ -263,12 +305,16 @@ def create_app(database, admin_key, mat_keys):
         data = payload()
         category = data.get("category")
         weight = data.get("weight")
+        age = data.get("age")
+        weight_group = data.get("weight_group", "")
         if not isinstance(category, str) or not category.strip() or type(data.get("admitted")) is not bool:
             raise ValueError("Проверьте категорию и допуск.")
         if weight is not None and (type(weight) not in (int, float) or not 0 < weight <= 500):
             raise ValueError("Проверьте фактический вес.")
         if data["admitted"] and weight is None:
             raise ValueError("Для допуска укажите фактический вес.")
+        if (age is not None and (type(age) is not int or not 1 <= age <= 120)) or not isinstance(weight_group, str):
+            raise ValueError("Проверьте возраст и весовую группу.")
 
         def save(state):
             person = state["roster"].get(person_id)
@@ -282,6 +328,10 @@ def create_app(database, admin_key, mat_keys):
                 abort(409, "Спортсмен уже заявлен в эту категорию.")
             person.update(category=category.strip(), admitted=data["admitted"], weight=weight,
                           checked_at=datetime.now().isoformat(timespec="seconds"))
+            if "age" in data:
+                person["age"] = age
+            if "weight_group" in data:
+                person["weight_group"] = weight_group.strip()
             state["revision"] += 1
             return person
 
@@ -301,8 +351,40 @@ def create_app(database, admin_key, mat_keys):
             if state["matches"]:
                 abort(409, "Расписание уже опубликовано.")
             state["matches"] = create_matches(state["roster"], len(mat_keys), start, duration)
+            state["duration"] = duration
             state["revision"] += 1
             return public_state(state)
+
+        return jsonify(transact(save))
+
+    @app.post("/api/admin/roster/exchange")
+    def exchange_roster():
+        authorize(admin_key)
+        data = payload()
+        first_id, second_id = data.get("first"), data.get("second")
+        if not all(isinstance(value, str) for value in (first_id, second_id)) or first_id == second_id:
+            raise ValueError("Выберите двух разных участников.")
+
+        def save(state):
+            if state["matches"]:
+                abort(409, "Обмен категориями доступен до публикации расписания.")
+            if type(data.get("revision")) is not int or data["revision"] != state["revision"]:
+                abort(409, "Список заявок изменился. Обновите список и повторите обмен.")
+            roster = state["roster"]
+            first, second = roster.get(first_id), roster.get(second_id)
+            if first is None or second is None:
+                abort(404, "Заявка отсутствует.")
+            if first["category"].casefold() == second["category"].casefold():
+                raise ValueError("Выберите участников из разных категорий.")
+            assignments = [(first, second["category"], second.get("weight_group", "")),
+                           (second, first["category"], first.get("weight_group", ""))]
+            for person, category, weight_group in assignments:
+                if any(key not in (first_id, second_id) and other["name"].casefold() == person["name"].casefold()
+                       and other["category"].casefold() == category.casefold() for key, other in roster.items()):
+                    abort(409, "После обмена в категории появится повтор ФИО.")
+                person.update(category=category, weight_group=weight_group, admitted=False, checked_at=None)
+            state["revision"] += 1
+            return {"ok": True}
 
         return jsonify(transact(save))
 
@@ -312,9 +394,24 @@ def create_app(database, admin_key, mat_keys):
         data = payload()
         target = data.get("mat")
         slot = data.get("time")
+        swap_id = data.get("swap_id")
         if type(target) is not int or target not in mat_keys or not isinstance(slot, str):
             raise ValueError("Укажите ковёр и время.")
         slot = datetime.strptime(slot, "%H:%M").strftime("%H:%M")
+
+        def check_slot(match, others, duration):
+            hour, minute = map(int, match["time"].split(":"))
+            start = hour * 60 + minute
+            competitors = {match["red"].casefold(), match["blue"].casefold()}
+            for other in others:
+                other_hour, other_minute = map(int, other["time"].split(":"))
+                difference = (start - other_hour * 60 - other_minute) % 1440
+                if min(difference, 1440 - difference) >= duration:
+                    continue
+                if match["mat"] == other["mat"]:
+                    abort(409, "Назначение пересекается с другой схваткой на этом ковре.")
+                if competitors & {other["red"].casefold(), other["blue"].casefold()}:
+                    abort(409, "Участник уже назначен на схватку в это время.")
 
         def save(state):
             match = state["matches"].get(match_id)
@@ -323,12 +420,23 @@ def create_app(database, admin_key, mat_keys):
             validate_version(match, data)
             if match["status"] != "waiting":
                 abort(409, "Перенос доступен для ожидающей схватки.")
-            if any(key != match_id and item["mat"] == target and item["time"] == slot
-                   and item["status"] != "completed" for key, item in state["matches"].items()):
-                abort(409, "На этом ковре уже есть схватка на указанное время.")
-            match.update(mat=target, time=slot, version=match["version"] + 1)
+            updates = {match_id: {**match, "mat": target, "time": slot, "version": match["version"] + 1}}
+            if swap_id is not None:
+                if not isinstance(swap_id, str) or swap_id == match_id:
+                    raise ValueError("Выберите другую схватку для обмена.")
+                other = state["matches"].get(swap_id)
+                if not other or other["status"] != "waiting" or (other["mat"], other["time"]) != (target, slot):
+                    abort(409, "Схватка для обмена больше недоступна на выбранном месте.")
+                validate_version(other, {"version": data.get("swap_version")})
+                updates[swap_id] = {**other, "mat": match["mat"], "time": match["time"],
+                                    "version": other["version"] + 1}
+            proposed = {**state["matches"], **updates}
+            for key, assignment in updates.items():
+                check_slot(assignment, (item for item_id, item in proposed.items() if item_id != key),
+                           state.get("duration", 1))
+            state["matches"].update(updates)
             state["revision"] += 1
-            return match
+            return updates[match_id]
 
         return jsonify(transact(save))
 
@@ -379,7 +487,8 @@ def create_app(database, admin_key, mat_keys):
                 if winner not in ("red", "blue", "draw") or not isinstance(reason, str) or not reason.strip() or len(reason) > 200:
                     raise ValueError("Укажите исход и основание.")
                 match.update(status="completed", red_score=red, blue_score=blue,
-                             winner=winner, reason=reason.strip(), result_id=uuid4().hex)
+                             winner=winner, reason=reason.strip(), result_id=uuid4().hex,
+                             completed_at=datetime.now().astimezone().isoformat(timespec="seconds"))
             match["version"] += 1
             state["revision"] += 1
             response = {"id": match_id, **match}
@@ -409,12 +518,26 @@ def main():
     config = json.loads(args.config.read_text(encoding="utf-8-sig"))
     mats = {index: key for index, key in enumerate(config["mat_keys"], 1)}
     app = create_app(args.db, config["admin_key"], mats)
-    server = create_server(app, host=args.host, port=args.port)
+    try:
+        server = create_server(app, host=args.host, port=args.port)
+    except OSError as error:
+        if not quick_start:
+            parser.exit(1, f"Не удалось открыть порт {args.port}: {error}\n")
+        for fallback_port in (18000, 0):
+            try:
+                server = create_server(app, host=args.host, port=fallback_port)
+            except OSError:
+                continue
+            break
+        else:
+            parser.exit(1, f"Не удалось запустить сервер: {error}\n")
+        print(f"Порт {args.port} недоступен. Используется порт {server.effective_port}.", flush=True)
+    port = server.effective_port
     local_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
-    url = f"http://{local_host}:{args.port}/admin"
+    url = f"http://{local_host}:{port}/admin"
     print(f"Секретариат: {url}", flush=True)
     if quick_start:
-        print(f"Адрес для пультов: http://{get_local_ip()}:{args.port}")
+        print(f"Адрес для пультов: http://{get_local_ip()}:{port}")
         print(f"Ключ секретариата: {config['admin_key']}")
         for mat, key in mats.items():
             print(f"Ключ ковра {mat}: {key}")

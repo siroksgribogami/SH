@@ -1,5 +1,6 @@
 # ui/widgets/schedule.py
 import json
+from copy import deepcopy
 from datetime import datetime
 
 from PyQt5.QtWidgets import (
@@ -7,12 +8,14 @@ from PyQt5.QtWidgets import (
     QTableWidget, QTableWidgetItem, QComboBox, QMenu, QAction,
     QMessageBox, QHeaderView, QGroupBox, QTextEdit, QApplication,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle, QMainWindow,
-    QLineEdit
+    QLineEdit, QInputDialog
 )
 from PyQt5.QtCore import Qt, pyqtSignal, QTimer, QSize
 from PyQt5.QtGui import QFont, QTextDocument, QAbstractTextDocumentLayout, QBrush, QColor, QKeyEvent
 
 from core.utils import get_wrestler_club
+from core.settings import get_settings
+from core.tournament import reschedule
 
 
 # ===================================================================
@@ -122,6 +125,17 @@ class ScheduleWindow(QWidget):
         clear_btn = QPushButton("Очистить")
         clear_btn.clicked.connect(lambda: self.search_input.clear())
         search_row.addWidget(clear_btn)
+        self.category_filter = QComboBox()
+        self.category_filter.addItem("Все категории", None)
+        for category in self.tournament_data.get("categories", {}):
+            self.category_filter.addItem(category, category)
+        self.category_filter.currentIndexChanged.connect(lambda: self.update_data(self.tournament_data))
+        search_row.addWidget(self.category_filter)
+        owner = self.parent().parent() if self.parent() else None
+        if owner and hasattr(owner, "set_tournament_data") and not owner.is_secondary:
+            move = QPushButton("Перенести / обменять")
+            move.clicked.connect(lambda: self.move_selected(owner))
+            search_row.addWidget(move)
         layout.addLayout(search_row)
 
         title = QLabel(
@@ -286,7 +300,37 @@ class ScheduleWindow(QWidget):
         return table
 
     def get_filtered_schedule(self, mat_filter=None):
-        return filter_schedule_items(self.tournament_data.get('schedule', []), self.search_query, mat_filter)
+        matches = filter_schedule_items(self.tournament_data.get('schedule', []), self.search_query, mat_filter)
+        category = self.category_filter.currentData() if hasattr(self, "category_filter") else None
+        return [match for match in matches if category is None or match.get("category") == category]
+
+    def move_selected(self, owner):
+        cell = self.schedule_table.currentItem()
+        match = cell.data(Qt.UserRole) if cell else None
+        if not match:
+            QMessageBox.warning(self, "Расписание", "Выберите ячейку со схваткой.")
+            return
+        mats = get_settings().get("tournament", "number_of_mats", 2)
+        mat, accepted = QInputDialog.getInt(self, "Перенос схватки", "Ковёр", match["mat"], 1,
+                                            max(mats, match["mat"]))
+        if not accepted:
+            return
+        slot, accepted = QInputDialog.getText(self, "Перенос схватки", "Время (ЧЧ:ММ)", text=match["time"])
+        if not accepted:
+            return
+        try:
+            slot = datetime.strptime(slot.strip(), "%H:%M").strftime("%H:%M")
+            other = next((item for item in self.tournament_data.get("schedule", [])
+                          if (item["mat"], item["time"]) == (mat, slot) and
+                          item["match_id"] != match["match_id"]), None)
+            if other and QMessageBox.question(self, "Обмен схватками",
+                    f"Обменять места со схваткой {other['wrestler1']} — {other['wrestler2']}?") != QMessageBox.Yes:
+                return
+            updated = deepcopy(self.tournament_data)
+            reschedule(updated, match["match_id"], mat, slot)
+            owner.set_tournament_data(updated)
+        except ValueError as error:
+            QMessageBox.warning(self, "Перенос схватки", str(error))
 
     def create_schedule_table(self, mat_filter=None):
         schedule = self.get_filtered_schedule(mat_filter)
@@ -370,7 +414,7 @@ class ScheduleWindow(QWidget):
                         break
         
         match = resolve_schedule_match(self.tournament_data, match)
-        if not match:
+        if not match or match.get('status') == 'Завершен':
             return
         
         # Используем ту же логику, что и в MatScheduleWindow
@@ -385,9 +429,6 @@ class ScheduleWindow(QWidget):
         )
         if reply != QMessageBox.Yes:
             return
-
-        match['status'] = 'В процессе'
-        match['started_at'] = datetime.now().strftime("%H:%M")
 
         match_data = {
             'wrestler1': {
@@ -446,6 +487,17 @@ class ScheduleWindow(QWidget):
 
     def update_data(self, new_tournament_data):
         self.tournament_data = new_tournament_data
+        if hasattr(self, "category_filter"):
+            categories = list(self.tournament_data.get("categories", {}))
+            if categories != [self.category_filter.itemData(i) for i in range(1, self.category_filter.count())]:
+                selected = self.category_filter.currentData()
+                self.category_filter.blockSignals(True)
+                self.category_filter.clear()
+                self.category_filter.addItem("Все категории", None)
+                for category in categories:
+                    self.category_filter.addItem(category, category)
+                self.category_filter.setCurrentIndex(max(0, self.category_filter.findData(selected)))
+                self.category_filter.blockSignals(False)
         if hasattr(self, 'schedule_table'):
             self.schedule_table.setParent(None)
             self.schedule_table.deleteLater()
@@ -626,14 +678,6 @@ class MatScheduleWindow(QWidget):
         start_action.triggered.connect(lambda: self.start_match(row))
         menu.addAction(start_action)
 
-        complete_action = QAction("Завершить", self)
-        complete_action.triggered.connect(lambda: self.complete_match(row))
-        menu.addAction(complete_action)
-
-        reset_action = QAction("Сбросить", self)
-        reset_action.triggered.connect(lambda: self.reset_match(row))
-        menu.addAction(reset_action)
-
         menu.exec_(self.schedule_table.mapToGlobal(pos))
 
     # --------------------------------------------------------------
@@ -654,7 +698,7 @@ class MatScheduleWindow(QWidget):
         item = self.schedule_table.item(row, 1) if self.schedule_table else None
         match = item.data(Qt.UserRole) if item else None
         match = resolve_schedule_match(self.tournament_data, match)
-        if not match:
+        if not match or match.get('status') == 'Завершен':
             return
 
         reply = QMessageBox.question(
@@ -668,9 +712,6 @@ class MatScheduleWindow(QWidget):
         )
         if reply != QMessageBox.Yes:
             return
-
-        match['status'] = 'В процессе'
-        match['started_at'] = datetime.now().strftime("%H:%M")
 
         match_data = {
             'wrestler1': {
@@ -708,26 +749,6 @@ class MatScheduleWindow(QWidget):
 
     # --------------------------------------------------------------
     #  Завершение / сброс
-    # --------------------------------------------------------------
-    def complete_match(self, row):
-        item = self.schedule_table.item(row, 1) if self.schedule_table else None
-        m = resolve_schedule_match(self.tournament_data, item.data(Qt.UserRole) if item else None)
-        if m:
-            m['status'] = 'Завершен'
-            m['completed_at'] = datetime.now().strftime("%H:%M")
-            self.update_mat_schedule()
-
-    def reset_match(self, row):
-        item = self.schedule_table.item(row, 1) if self.schedule_table else None
-        m = resolve_schedule_match(self.tournament_data, item.data(Qt.UserRole) if item else None)
-        if m:
-            m['status'] = 'Ожидание'
-            for k in ('started_at', 'completed_at'):
-                m.pop(k, None)
-            self.update_mat_schedule()
-
-    # --------------------------------------------------------------
-    #  Обновление данных
     # --------------------------------------------------------------
     def update_data(self, new_tournament_data):
         self.tournament_data = new_tournament_data

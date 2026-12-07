@@ -28,10 +28,20 @@
           <label>Файл заявок <input name="file" type="file" accept=".xlsx,.csv,.json" required></label>
           <button>Загрузить заявки</button>
         </form>
-        <p>Для Excel и CSV нужны колонки «ФИО» и «Категория», колонка «Клуб» необязательна. Из старого JSON загружаются списки участников по категориям.</p>
+        <p>Для Excel и CSV нужны колонки «ФИО» и «Категория». Дополнительно можно указать «Клуб», «Возраст», «Вес» и «Весовая категория». Из старого JSON загружаются списки участников по категориям.</p>
       </section>
       <section id="registration" class="panel" hidden>
         <h2>Допуск и взвешивание</h2>
+        <details open>
+          <summary>Матрица возраста и веса</summary>
+          <div id="matrix" class="table-scroll"></div>
+        </details>
+        <form id="exchange-roster" hidden>
+          <label>Первый участник <select name="first" required></select></label>
+          <label>Второй участник <select name="second" required></select></label>
+          <button>Обменять категории</button>
+        </form>
+        <datalist id="roster-categories"></datalist>
         <div id="roster"></div>
       </section>
       <section id="planning" class="panel" hidden>
@@ -48,6 +58,7 @@
       <div class="section-heading">
         <h2>Схватки</h2>
         <label>Поиск <input id="search" type="search" placeholder="ФИО, категория или ковёр"></label>
+        <label>Категория <select id="category-filter"><option value="">Все категории</option></select></label>
         <button id="print" type="button">Печать</button>
         {% if mode == 'admin' %}<button id="export" type="button">Результаты CSV</button>{% endif %}
       </div>

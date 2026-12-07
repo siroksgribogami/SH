@@ -1,10 +1,16 @@
 import json
 import re
+import sqlite3
+from copy import deepcopy
 from datetime import datetime
+from uuid import uuid4
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QTabWidget, 
                              QPushButton, QGroupBox, QTextEdit, QLabel, QMessageBox, QInputDialog, QHBoxLayout)
 from PyQt5.QtCore import QTimer, Qt, pyqtSignal
 from core.network import NetworkManager
+from core.constants import NETWORK_PORT
+from core.db import load_active_tournament, pending_results, save_active_tournament
+from core.tournament import apply_result
 from ui.widgets.scoreboard import ScoreboardDisplay, ScoreboardWindow
 from ui.widgets.control_panel import ControlPanel
 from ui.widgets.tournament_manager import TournamentManager
@@ -21,8 +27,10 @@ class EnhancedControlPanel(QMainWindow):
     match_control_received = pyqtSignal(dict, object)
     tournament_requested = pyqtSignal()
     scoreboard_update_received = pyqtSignal(dict)
+    result_received = pyqtSignal(dict, object)
+    result_acknowledged = pyqtSignal(dict)
 
-    def __init__(self, is_secondary=False, server_host=None):
+    def __init__(self, is_secondary=False, server_host=None, port=None):
         super().__init__()
         self.tournament_data = None
         self.tab_widget = None
@@ -31,6 +39,12 @@ class EnhancedControlPanel(QMainWindow):
         self.external_scoreboard = None
         self.is_secondary = is_secondary
         self.network_manager = NetworkManager()
+        self.server_host = server_host
+        self.network_port = port or NETWORK_PORT
+        self.result_received.connect(self.receive_result, Qt.QueuedConnection)
+        self.result_acknowledged.connect(self.acknowledge_result, Qt.QueuedConnection)
+        self.network_manager.register_handler("match_result", self.result_received.emit)
+        self.network_manager.register_handler("result_saved", lambda message, _: self.result_acknowledged.emit(message))
         self.tournament_update_received.connect(self.handle_tournament_update, Qt.QueuedConnection)
         self.match_control_received.connect(self.handle_match_control, Qt.QueuedConnection)
         self.tournament_requested.connect(self.send_tournament_update, Qt.QueuedConnection)
@@ -43,23 +57,41 @@ class EnhancedControlPanel(QMainWindow):
         self.network_manager.register_handler('scoreboard_update', self.handle_network_scoreboard_update)
         
         # Настройка сетевого взаимодействия
+        network_warning = ""
         if is_secondary:
-            if server_host and self.network_manager.connect_to_server(server_host):
+            if server_host and self.network_manager.connect_to_server(server_host, self.network_port):
                 print(f"Успешно подключено к серверу {server_host}")
             else:
-                QMessageBox.warning(self, "Ошибка", "Не удалось подключиться к серверу")
+                network_warning = "Не удалось подключиться к серверу. Проверьте адрес и сеть."
         else:
-            if self.network_manager.start_server():
-                print("Сервер запущен")
+            started = self.network_manager.start_server(port=self.network_port)
+            if not started and port is None:
+                self.network_port = 18001
+                started = self.network_manager.start_server(port=self.network_port)
+            if started:
+                network_warning = f"Адрес для пульта: {get_local_ip()}:{self.network_port}"
             else:
-                QMessageBox.warning(self, "Ошибка", "Не удалось запустить сервер")
+                network_warning = "Сетевой порт недоступен. Открыт режим локальной работы."
         
         self.setup_ui()
+        if network_warning:
+            self.statusBar().showMessage(network_warning)
         if self.is_secondary:
-            self.network_manager.send_message("request_tournament_update", {})
+            self.result_timer = QTimer(self)
+            self.result_timer.timeout.connect(self.sync_results)
+            self.result_timer.start(3000)
+            if self.network_manager.client_sockets:
+                self.network_manager.send_message("request_tournament_update", {})
+        else:
+            try:
+                active = load_active_tournament()
+                if active:
+                    self.set_tournament_data(active)
+            except (OSError, sqlite3.Error, ValueError) as error:
+                self.statusBar().showMessage(f"Не удалось восстановить турнир: {error}")
 
     def setup_ui(self):
-        title = "Второстепенный ПК - Управление схваткой" if self.is_secondary else "Основной ПК - Управление турниром"
+        title = "Ковры — управление схватками" if self.is_secondary else "Секретариат — управление турниром"
         self.setWindowTitle(title)
         
         screen = QApplication.primaryScreen()
@@ -90,7 +122,76 @@ class EnhancedControlPanel(QMainWindow):
 
     def handle_tournament_update(self, message, client_socket):
         """Получение обновлённых данных турнира от секретаря"""
-        self.set_tournament_data(message['data'])
+        if self.is_secondary and isinstance(message.get("data"), dict):
+            self.set_tournament_data(message["data"])
+
+    def sync_results(self):
+        if not self.server_host:
+            return
+        if not self.network_manager.client_sockets:
+            if not self.network_manager.connect_to_server(self.server_host, self.network_port):
+                return
+            self.network_manager.send_message("request_tournament_update", {})
+        try:
+            address = f"{self.server_host}:{self.network_port}"
+            for result in pending_results():
+                if result.get("address") == address:
+                    self.network_manager.send_message("match_result", result)
+        except sqlite3.Error as error:
+            self.statusBar().showMessage(f"Не удалось прочитать очередь результатов: {error}")
+
+    def save_scheduled_result(self, category, match, scores, winner):
+        result = {
+            "operation": uuid4().hex, "tournament_id": self.tournament_data.get("tournament_id"),
+            "category": category, "match_id": match.get("id"), "wrestler1": match.get("wrestler1"),
+            "wrestler2": match.get("wrestler2"), "score1": scores[0], "score2": scores[1], "winner": winner,
+        }
+        try:
+            updated = deepcopy(self.tournament_data)
+            apply_result(updated, result)
+            if self.is_secondary:
+                result["address"] = f"{self.server_host}:{self.network_port}"
+                pending_results(result=result)
+                self.set_tournament_data(updated)
+                self.statusBar().showMessage("Результат сохранён на пульте. Ожидается подтверждение.")
+                if self.network_manager.client_sockets:
+                    self.network_manager.send_message("match_result", result)
+                return True
+            if self.set_tournament_data(updated):
+                self.statusBar().showMessage("Результат сохранён в базе.")
+                return True
+        except (sqlite3.Error, ValueError) as error:
+            self.statusBar().showMessage(f"Результат не сохранён: {error}")
+        return False
+
+    def receive_result(self, message, client):
+        result = message.get("data")
+        if self.is_secondary or not isinstance(result, dict):
+            return
+        if not all(isinstance(result.get(field), str) for field in ("operation", "category", "match_id")):
+            return
+        try:
+            updated = deepcopy(self.tournament_data)
+            apply_result(updated, result)
+            if updated != self.tournament_data and not self.set_tournament_data(updated):
+                return
+            response = {"operation": result["operation"]}
+        except ValueError as error:
+            response = {"operation": result["operation"], "error": str(error)}
+        self.network_manager.send_message("result_saved", response, recipient=client)
+
+    def acknowledge_result(self, message):
+        result = message.get("data")
+        if not self.is_secondary or not isinstance(result, dict) or not isinstance(result.get("operation"), str):
+            return
+        if result.get("error"):
+            self.statusBar().showMessage(f"Результат сохранён на пульте. {result['error']}")
+            return
+        try:
+            pending_results(acknowledged=result["operation"])
+            self.statusBar().showMessage("Результат подтверждён секретариатом.")
+        except sqlite3.Error as error:
+            self.statusBar().showMessage(f"Не удалось обновить очередь результатов: {error}")
 
     def send_tournament_update(self):
         if not self.is_secondary and self.tournament_data:
@@ -107,6 +208,16 @@ class EnhancedControlPanel(QMainWindow):
         self.scoreboard_update_received.emit(message)
 
     def update_scoreboards(self, message):
+        data = message.get("data")
+        if not self.is_secondary and self.tournament_data and isinstance(data, dict) and data.get("match_id"):
+            for match in self.tournament_data.get("schedule", []):
+                if match.get("match_id") == data["match_id"] and match.get("mat") == data.get("mat"):
+                    if match.get("status", "Ожидание") == "Ожидание":
+                        updated = deepcopy(self.tournament_data)
+                        slot = next(item for item in updated["schedule"] if item.get("match_id") == data["match_id"])
+                        slot.update(status="В процессе", started_at=datetime.now().strftime("%H:%M"))
+                        self.set_tournament_data(updated)
+                    break
         scoreboard = self.find_scoreboard_tab()
         if scoreboard:
             scoreboard.handle_scoreboard_update(message)
@@ -364,7 +475,13 @@ class EnhancedControlPanel(QMainWindow):
             self.tab_widget.removeTab(index)
 
     def set_tournament_data(self, data):
-        # Сохраняем данные турнира (без автоматического подмешивания других турниров из БД)
+        if not self.is_secondary:
+            data.setdefault("tournament_id", uuid4().hex)
+            try:
+                save_active_tournament(data)
+            except (OSError, sqlite3.Error) as error:
+                self.statusBar().showMessage(f"Не удалось сохранить турнир: {error}")
+                return False
         self.tournament_data = data
         self.update_status()
         # Инициализируем статусы матчей если их нет
@@ -382,14 +499,25 @@ class EnhancedControlPanel(QMainWindow):
                 widget.set_tournament_data(self.tournament_data)
             elif isinstance(widget, ControlPanel):
                 widget.tournament_data = self.tournament_data
+            elif isinstance(widget, CategoriesManagerTab):
+                widget.tournament_data = self.tournament_data
+                widget.update_categories_list()
+                if widget.expanded_category in self.tournament_data.get("categories", {}):
+                    widget.show_category_details(widget.expanded_category)
+        for window in QApplication.topLevelWidgets():
+            if isinstance(window, SecretaryWindow) and window.parent() is self:
+                window.set_tournament_data(self.tournament_data)
         self.update_schedule_tab()
         self.send_tournament_update()
+        return True
 
     def update_status(self):
         if not hasattr(self, 'status_text'):
             return
         if self.tournament_data:
-            info = f"Турнир: {self.tournament_data['name']}\nДата: {self.tournament_data['date']}\nМесто: {self.tournament_data['location']}\nКатегорий: {len(self.tournament_data['categories'])}\nУчастников: {len(self.tournament_data['participants'])}"
+            data = self.tournament_data
+            info = (f"Турнир: {data.get('name', '')}\nДата: {data.get('date', '')}\nМесто: {data.get('location', '')}"
+                    f"\nКатегорий: {len(data.get('categories', {}))}\nУчастников: {len(data.get('participants', []))}")
             self.status_text.setPlainText(info)
         else:
             self.status_text.setPlainText("Турнир не начат. Используйте импорт данных для начала работы.")

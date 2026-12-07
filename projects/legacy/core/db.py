@@ -1,5 +1,7 @@
 import os
+import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from typing import Dict, Any
 from core.app_paths import user_data_path
@@ -67,6 +69,32 @@ def init_db(conn: sqlite3.Connection) -> None:
     )
 
     conn.commit()
+
+
+def save_active_tournament(tournament):
+    with closing(get_connection()) as conn, conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS active_tournament (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+        conn.execute("INSERT OR REPLACE INTO active_tournament VALUES (1, ?)",
+                     (json.dumps(tournament, ensure_ascii=False, default=str),))
+
+
+def load_active_tournament():
+    with closing(get_connection()) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS active_tournament (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+        row = conn.execute("SELECT payload FROM active_tournament WHERE id = 1").fetchone()
+        return json.loads(row["payload"]) if row else None
+
+
+def pending_results(result=None, acknowledged=None):
+    with closing(get_connection()) as conn, conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS result_outbox (id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+        if result is not None:
+            conn.execute("INSERT OR IGNORE INTO result_outbox VALUES (?, ?)",
+                         (result["operation"], json.dumps(result, ensure_ascii=False)))
+        if acknowledged is not None:
+            conn.execute("DELETE FROM result_outbox WHERE id = ?", (acknowledged,))
+        return [json.loads(row["payload"]) for row in conn.execute(
+            "SELECT payload FROM result_outbox ORDER BY rowid")]
 
 
 def _get_tournament_key(tournament_data: Dict[str, Any]) -> Dict[str, Any]:
