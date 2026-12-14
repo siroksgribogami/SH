@@ -3,3 +3,5 @@ waitress>=3.0,<4
 openpyxl>=3.1,<4
 PyQt5>=5.15,<6
 qrcode>=7.4,<9
+reportlab>=4,<5
+python-docx>=1.2,<2

@@ -3,17 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Табло · Ковёр {{ mat }}</title>
+  <title>SHARK · Табло · Ковёр {{ mat }}</title>
+  <link rel="icon" href="{{ url_for('static', filename='scoreboard.ico') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='tournament.css') }}">
   <script defer src="{{ url_for('static', filename='display.js') }}"></script>
 </head>
 <body class="display" data-mat="{{ mat }}">
+  <a class="display-back" href="/schedule">К расписанию</a>
   <main>
-    <h1>Ковёр {{ mat }}</h1>
-    <p id="competitors">Ожидание схватки</p>
-    <p id="score"></p>
-    <p id="clock"></p>
-    <p id="status" role="status"></p>
+    <div id="corners" class="corners">
+      <section class="corner corner-red" aria-label="Красный угол">
+        <h2 id="red-name"></h2><strong id="red-score"></strong>
+        <div class="board-passivity">Пассивность <span id="red-passivity"></span></div>
+      </section>
+      <div class="board-center">
+        <h1 id="category">Табло турнира</h1><p id="details"></p>
+        <div class="board-meta"><div>Ковёр<strong>{{ mat }}</strong></div><div>Схватка<strong id="bout">—</strong></div></div>
+        <div class="board-timer"><span>Время схватки</span><div id="clock">—</div></div>
+        <p id="status" role="status">Загрузка табло…</p>
+      </div>
+      <section class="corner corner-blue" aria-label="Синий угол">
+        <h2 id="blue-name"></h2><strong id="blue-score"></strong>
+        <div class="board-passivity">Пассивность <span id="blue-passivity"></span></div>
+      </section>
+    </div>
   </main>
 </body>
 </html>
