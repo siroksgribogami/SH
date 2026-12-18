@@ -3,42 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SHARK · {% if mode == 'admin' %}Секретариат{% else %}Расписание турнира{% endif %}</title>
+  <title>TURNO · {% if mode == 'admin' %}Секретариат{% else %}Расписание турнира{% endif %}</title>
   <link rel="icon" href="{{ url_for('static', filename='secretariat.ico') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='tournament.css') }}">
+  <link rel="stylesheet" media="screen" href="{{ url_for('static', filename='turno.css') }}">
   <script defer src="{{ url_for('static', filename='tournament.js') }}"></script>
   <script defer src="{{ url_for('static', filename='reports.js') }}"></script>
 </head>
 <body data-mode="{{ mode }}">
   <svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs><symbol id="si-calendar" viewBox="0 0 24 24"><path d="M3 5h18v16H3z M7 2v6m10-6v6M3 11h18"/></symbol><symbol id="si-logout" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></symbol><symbol id="si-download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></symbol><symbol id="si-print" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/></symbol><symbol id="si-file" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5z M14 2v6h5M8 13h8m-8 4h6"/></symbol><symbol id="si-qr" viewBox="0 0 24 24"><path d="M2 2h7v7H2z M15 2h7v7h-7z M2 15h7v7H2z M5 5h1m12 0h1M5 18h1m7-6v4h4v5h5v-5m-3-4h3"/></symbol><symbol id="si-tree" viewBox="0 0 24 24"><path d="M9 2h6v5H9z M2 17h6v5H2z M16 17h6v5h-6z M12 7v5M5 17v-5h14v5"/></symbol><symbol id="si-mat" viewBox="0 0 24 24"><path d="M1 10l11-6 11 6-11 6z M1 14l11 6 11-6 M7 10l5-2 5 2-5 2z"/></symbol><symbol id="si-external" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14 M10 5H4v16h16v-7"/></symbol><symbol id="si-search" viewBox="0 0 24 24"><path d="M16 16l6 6 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></symbol><symbol id="si-archive" viewBox="0 0 24 24"><path d="M3 4h18v5H3z M5 9v11h14V9 M10 13h4"/></symbol><symbol id="si-restore" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7 M4 4v6h6 M12 8v5l3 2"/></symbol><symbol id="si-medal" viewBox="0 0 24 24"><path d="M8 3h8l2 5-6 4-6-4z M9 11v10l3-2 3 2V11"/></symbol><symbol id="si-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6"/></symbol><symbol id="si-grid" viewBox="0 0 24 24"><path d="M3 3h18v18H3z M3 9h18M3 15h18M9 3v18M15 3v18"/></symbol><symbol id="si-backup" viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H4z M8 3v6h8V3 M8 21v-8h9v8"/></symbol></defs></svg>
   <header>
-    <div class="brand">{% if mode == 'admin' %}<img class="brand-icon" src="{{ url_for('static', filename='secretariat.ico') }}" alt="" width="34" height="34">{% endif %}SHARK<small>{{ 'Секретариат' if mode == 'admin' else 'Турнир' }}</small></div>
+    <div class="brand"><img class="mark" src="{{ url_for('static', filename='turno.png') }}" alt=""><img class="word" src="{{ url_for('static', filename='turno.svg') }}" alt="TURNO"></div>
     {% if mode == 'admin' %}
-    <span id="schedule-event" hidden><svg class="sched-icon" aria-hidden="true"><use href="#si-calendar"/></svg><span></span></span>
-    <button id="logout" hidden><svg class="sched-icon" aria-hidden="true"><use href="#si-logout"/></svg>Выйти</button>
-    {% else %}
-    <nav aria-label="Разделы"><a href="/schedule">Расписание по коврам</a></nav>
-    {% endif %}
-  </header>
-  <main>
-    <h1 id="title">{{ 'Секретариат' if mode == 'admin' else 'Публичное расписание' }}</h1>
-    <p id="mat-health" hidden></p>
-    <p id="status" role="status" aria-live="polite"></p>
-    {% if mode == 'admin' %}
-    <form id="login" class="panel">
-      <label>Ключ секретариата <input name="key" type="password" required></label>
-      <button>Войти</button>
-    </form>
-    <div id="admin" {% if request.args.get("section") == "schedule" %}class="schedule-page"{% endif %} hidden>
-      <aside class="secretariat-sidebar">
-        <section class="tournament-navigation" aria-label="Турнир">
-          <h2 id="registration-title"></h2>
-          <p id="registration-count"></p>
           <nav class="secretariat-nav" aria-label="Разделы секретариата">
+            <a data-private-nav="competition" href="/admin?section=competition">Соревнование</a>
             <a data-private-nav="participants" href="/admin">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2H3m14-15a3 3 0 0 1 0 6m0 3a5 5 0 0 1 4 5v1"/></svg>
               Участники
             </a>
+            <a data-private-nav="draw" href="/admin?section=draw">Жеребьёвка</a>
             <a data-private-nav="schedule" href="/admin?section=schedule">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>
               Расписание
@@ -52,16 +35,57 @@
               Документы
             </a>
           </nav>
-        </section>
-      </aside>
-        <details class="matrix-panel" id="category-panel"><summary><svg class="sched-icon" aria-hidden="true"><use href="#si-grid"/></svg>Матрица категорий</summary>
+    <button id="logout" hidden><svg class="sched-icon" aria-hidden="true"><use href="#si-logout"/></svg>Выйти</button>
+    {% else %}
+    <nav aria-label="Разделы"><a href="/schedule">Расписание по коврам</a></nav>
+    {% endif %}
+  </header>
+  <main>
+    <h1 id="title">{{ 'Секретариат' if mode == 'admin' else 'Публичное расписание' }}</h1>
+    <div class="tournament-status">
+      <span id="schedule-event" hidden><span></span></span>
+    <p id="mat-health" hidden></p>
+    <p id="status" role="status" aria-live="polite"></p>
+    </div>
+    {% if mode == 'admin' %}
+    <form id="login" class="panel">
+      <h2>ВХОД В <span>СЕКРЕТАРИАТ</span></h2>
+      <select id="sport" aria-label="Вид спорта">
+        <option value="standard">Грэпплинг</option>
+        <option value="full-contact">Фулл-контакт</option>
+      </select>
+      <div class="login-key">
+        <input id="login-key" name="key" autocomplete="current-password" placeholder="Ключ секретариата" aria-label="Ключ секретариата" type="password" required>
+        <button id="toggle-key" type="button" aria-label="Показать ключ" aria-controls="login-key" title="Показать ключ">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m4 4 16 16"/>
+          </svg>
+        </button>
+      </div>
+      <button type="submit">Войти</button>
+      <p id="login-error" role="alert" hidden></p>
+    </form>
+    <div id="admin" {% if request.args.get("section") == "schedule" %}class="schedule-page"{% endif %} hidden>
+
+        <section class="matrix-panel" id="category-panel">
           <div class="matrix-toolbar">
-            
-            <label>Дисциплина <select id="discipline"></select></label>
+            <strong>Сводка</strong>
+            <select id="matrix-sex" aria-label="Пол"><option>М</option><option>Ж</option></select>
+            <select id="discipline" aria-label="Дисциплина"></select>
+            <button type="button" id="matrix-settings" title="Настройки отображения" aria-label="Настройки отображения">⚙</button>
           </div>
+          <dialog id="view-options">
+            <form method="dialog">
+              <h3>Вид списка и матрицы</h3>
+              <label>Ширина левой панели <input type="range" id="pane-width" min="25" max="65" value="42"></label>
+              <label><input type="checkbox" id="compact-list"> Компактный список участников</label>
+              <label><input type="checkbox" id="show-zero"> Показывать нули в матрице</label>
+              <button>Готово</button>
+            </form>
+          </dialog>
           <div id="matrix" class="table-scroll" tabindex="0" aria-label="Матрица категорий"></div>
           <button id="merge-categories" type="button" disabled><svg class="sched-icon" aria-hidden="true"><use href="#si-tree"/></svg>Объединить выбранную категорию</button>
-        </details>
+        </section>
       <div class="secretariat-workspace">
       <section id="documents" class="panel" hidden>
         <h2>Документы</h2>
@@ -70,35 +94,84 @@
         </div>
         <h3>Печать и выгрузка</h3>
         <div class="document-actions print-actions">
+        <label>Взвешивание по возрасту <select id="age-filter"><option value="">Все возрасты</option></select></label>
         <button id="weigh-sheet"><svg class="sched-icon" aria-hidden="true"><use href="#si-print"/></svg>Ведомость взвешивания</button>
-        <button id="round-word"><svg class="sched-icon" aria-hidden="true"><use href="#si-file"/></svg>Бланк по кругам · Word</button><button id="round-sheets"><svg class="sched-icon" aria-hidden="true"><use href="#si-tree"/></svg>Сетки с результатами · PDF</button>
+        <button id="round-word"><svg class="sched-icon" aria-hidden="true"><use href="#si-file"/></svg>Бланки сеток · Word</button><button id="round-sheets"><svg class="sched-icon" aria-hidden="true"><use href="#si-tree"/></svg>Сетки с результатами · PDF</button>
         <button id="result-sheet"><svg class="sched-icon" aria-hidden="true"><use href="#si-print"/></svg>Протокол результатов</button>
         <button id="diplomas"><svg class="sched-icon" aria-hidden="true"><use href="#si-medal"/></svg>Печать грамот</button>
 
         <button id="original-json" hidden><svg class="sched-icon" aria-hidden="true"><use href="#si-download"/></svg>Исходный турнир JSON</button><button id="roster-json" type="button"><svg class="sched-icon" aria-hidden="true"><use href="#si-download"/></svg>Скачать заявки JSON</button>
         </div>
-        <h3>Архив и резервные копии</h3>
+        <h3>Архив соревнований и резервные копии</h3>
         <div class="document-actions archive-actions">
         <button id="archive-close"><svg class="sched-icon" aria-hidden="true"><use href="#si-archive"/></svg>Завершить и отправить в архив</button>
         <button id="backup"><svg class="sched-icon" aria-hidden="true"><use href="#si-backup"/></svg>Скачать резервную копию</button><label>Проверить копию <input type="file" id="backup-preview" accept=".sqlite3,.sqlite,.db"></label><output id="backup-summary"></output><button type="button" id="restore-copy" disabled><svg class="sched-icon" aria-hidden="true"><use href="#si-restore"/></svg>Восстановить турнир и архив</button></div>
       </section>
-      <details id="setup" class="panel" open>
-        <summary id="import-title">Загрузить заявки</summary>
-        <form id="import">
-          <label>Название турнира <input name="name"></label>
-          <label>Профиль <select name="profile"><option value="standard">Стандартный</option><option value="siberia-2026">Кубок Сибири · грэпплинг-ги, 29.11.2026</option></select></label>
-          <label>Файл заявок <input name="file" type="file" accept=".xlsx,.csv,.json" required></label>
-          <button><svg class="sched-icon" aria-hidden="true"><use href="#si-upload"/></svg>Загрузить заявки</button>
+      <section id="competition-profile" class="panel" hidden>
+        <h2>Параметры соревнования</h2>
+        <p id="current-competition-sport"></p>
+        <form id="competition-profile-form">
+          <label>Название соревнования <input name="name" required></label>
+          <label>Дата соревнования <input name="event_date" type="date" required></label>
+          <label>Город проведения <input name="city" maxlength="100"></label>
+          <label>Номер региона <input name="region" maxlength="12"></label>
+          <button type="submit">Сохранить параметры</button>
+          <button type="reset">Отменить правки</button>
         </form>
-        <p>Для Excel и CSV нужны колонки «ФИО» и «Категория». Дополнительно можно указать «Клуб», «Возраст», «Вес» и «Весовая категория». Для выгрузки заявок Кубка выберите профиль турнира. В собственном JSON сохраняются название и профиль.</p>
-      </details>
+      </section>
+      <div id="competition-settings" class="competition-settings">
+      <section id="setup" class="panel" aria-labelledby="import-title">
+        <h2 id="import-title">Загрузить заявки</h2>
+        <p id="new-competition-sport"></p>
+        <form id="import">
+          <label>Название соревнования <input name="name" required></label>
+          <div class="event-date-field">
+            <label id="event-date-label" for="event-date">Дата соревнования</label>
+            <div class="event-date-control">
+              <input id="event-date" name="event_date" type="date" min="{{ today }}" required tabindex="-1">
+          <div id="event-calendar" role="group" aria-labelledby="calendar-month">
+            <div class="calendar-heading">
+              <button type="button" id="calendar-prev" aria-label="Предыдущий месяц">‹</button>
+              <h2 id="calendar-month" aria-live="polite"></h2>
+              <button type="button" id="calendar-next" aria-label="Следующий месяц">›</button>
+            </div>
+            <div id="calendar-days" class="calendar-days"></div>
+            <div class="calendar-actions">
+              <button type="button" id="calendar-today">Сегодня</button>
+            </div>
+          </div>
+            </div>
+          </div>
+          <label>Город проведения <input name="city" maxlength="100"></label>
+          <label>Номер региона <input name="region" maxlength="12" placeholder="Например, 70"></label>
+          <input type="hidden" name="profile" value="standard">
+          <label>Файл заявок <input name="file" type="file" accept=".xlsx,.csv,.json" required></label>
+          <button type="submit"><svg class="sched-icon" aria-hidden="true"><use href="#si-upload"/></svg>Загрузить заявки</button>
+        </form>
+        <p id="import-info" role="status"></p><p>Для Excel и CSV обязательны колонки «ФИО» и «Категория».</p>
+      </section>
+      <div class="pane-divider" id="competition-divider" role="separator" aria-label="Ширина формы загрузки заявок" aria-controls="setup mat-settings" aria-orientation="vertical" aria-valuemin="40" aria-valuemax="72" aria-valuenow="65" tabindex="0"></div>
+      <section id="mat-settings" class="panel" aria-labelledby="mat-settings-title">
+        <h2 id="mat-settings-title">Ковры и коды подключения</h2>
+        <form id="mat-count"><label>Количество ковров <input type="number" min="1" max="64" required name="count"></label><button>Применить</button></form>
+        <div id="codes"></div>
+      </section>
+      </div>
       <section id="registration" hidden>
-        <div class="panel participant-panel">
+        <section id="category-tree" class="tournament-navigation">
+          <h2 id="registration-title"></h2>
+          <p id="registration-count"></p>
+          <nav id="folders" aria-label="Категории"></nav>
+        </section>
+        <div class="pane-divider" id="category-height-divider" role="separator" aria-label="Высота списка категорий" aria-controls="category-tree category-panel" aria-orientation="horizontal" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0"></div>
+        <div class="pane-divider" id="participant-width-divider" role="separator" aria-label="Ширина левой панели" aria-controls="category-tree participant-panel" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="65" aria-valuenow="42" tabindex="0"></div>
+        <div class="panel participant-panel" id="participant-panel">
           <h2>Участники</h2>
           <div class="participant-filters">
             <label>Поиск <input id="participant-search" type="search" placeholder="ФИО или клуб"></label>
             <select id="all-participants" aria-label="Категория участников"><option value="">Все категории</option></select>
             <label><span>Показывать неявки</span><input id="show-absent" type="checkbox"></label>
+            <label><span>Без категории</span><input id="missing-category" type="checkbox"></label>
           </div>
           <p id="participant-category"></p>
           <div class="table-scroll"><table id="participants">
@@ -113,6 +186,7 @@
         <form id="participant-form">
           <h2 id="participant-name"></h2>
           <label>Категория <input name="category" list="roster-categories" required></label>
+          <label hidden>Ковёр для новой категории <select id="new-category-mat" name="new_mat"></select></label>
           <label>Возраст <input name="age" type="number" min="1" max="120"></label>
           <label>Фактический вес, кг <input name="weight" type="number" min="0.1" max="500" step="0.01"></label>
           <label>ID спортсмена (общий для всех его категорий) <input name="athlete_id" maxlength="100"></label>
@@ -123,15 +197,41 @@
         </form>
       </dialog>
       <section id="planning" class="panel" hidden>
-        <h2>Жеребьёвка и расписание</h2>
+        <div class="planning-heading"><h2>Жеребьёвка</h2><form id="clear-plan"><button>Удалить расписание</button></form></div>
         <form id="draw">
-          <button>Сформировать сетку и отправить на ковры</button>
+          <div class="draw-controls">
+            <label>Категория <select id="draw-category"></select></label>
+            <label>Ковёр <select id="draw-mat"></select></label>
+            <button type="button" id="add-draw-category">Назначить</button>
+            <button type="submit" id="make-draw">Сформировать сетку</button>
+          </div>
+          <div id="assignments"></div>
           <p id="draw-readiness"></p>
         </form>
+        <div id="draft-plan" hidden>
+          <form id="publish-draw" class="draw-controls">
+            <label>Черновик сетки <select id="draft-category"></select></label>
+            <button type="submit" value="publish">Опубликовать сетку</button>
+            <button type="submit" value="discard">Отменить черновик</button>
+          </form>
+          <div id="draft-bracket" class="table-scroll"></div>
+        </div>
       </section>
       <section id="results" class="panel" hidden>
         <h2>Результаты турнира</h2>
-        <label>Категория <select id="results-category"></select></label>
+        <p id="results-sport"></p>
+        <div class="result-controls">
+          <label>Пол <select id="result-sex"><option>М</option><option>Ж</option></select></label>
+          <label>Дисциплина <select id="result-discipline"></select></label>
+        </div>
+        <div id="result-matrix" class="table-scroll"></div>
+        <p>Жёлтый — готово к печати. Серый — распечатано.</p>
+        <div class="result-controls">
+          <label>Категория <select id="results-category"></select></label>
+          <button type="button" id="print-results">Печать результатов</button>
+          <button type="button" id="print-awards">Печать грамот</button>
+          <button type="button" id="mark-printed">Отметить распечатанной</button>
+        </div>
         <h3>Итоговые места</h3>
         <div id="result-places" class="table-scroll"></div>
         <h3>Завершённые схватки</h3>
@@ -148,14 +248,17 @@
         <button id="print" type="button"><svg class="sched-icon" aria-hidden="true"><use href="#si-print"/></svg>Печать</button>
         {% if mode == 'admin' %}<button id="export" type="button"><svg class="sched-icon" aria-hidden="true"><use href="#si-file"/></svg>Результаты CSV</button>{% endif %}
       </div>
+      <div class="schedule-tools">
       {% if mode == 'admin' %}
       <details class="qr">
         <summary><svg class="sched-icon" aria-hidden="true"><use href="#si-qr"/></svg>QR для расписания</summary>
         <p>Откройте секретариат по локальному IP сервера, чтобы ссылка работала с телефона в сети зала.</p>
         <img src="/schedule/qr.svg" width="180" height="180" loading="lazy" alt="QR-код общего расписания">
       </details>
+      <details id="schedule-mat-codes"><summary>Ковры и коды подключения</summary></details>
       {% endif %}
       <details id="bracket-view"><summary><svg class="sched-icon" aria-hidden="true"><use href="#si-tree"/></svg>Сетка выбранной категории</summary><button type="button" id="bracket-word"><svg class="sched-icon" aria-hidden="true"><use href="#si-file"/></svg>Бланк по кругам · Word</button><button type="button" id="bracket-pdf"><svg class="sched-icon" aria-hidden="true"><use href="#si-tree"/></svg>Сетки с результатами · PDF</button><div id="bracket" class="table-scroll"></div></details>
+      </div>
       <div id="matches" class="table-scroll"></div>
     </section>
     {% if mode != 'admin' %}<p id="updated"></p>{% endif %}

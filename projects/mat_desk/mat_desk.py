@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from PyQt5.QtCore import QLockFile, QSettings, Qt, QTimer
 from PyQt5.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHeaderView, QHBoxLayout, QLabel,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHeaderView, QHBoxLayout, QLabel,
     QLineEdit, QMenu, QMessageBox, QPushButton, QShortcut, QSizePolicy, QSpinBox, QStackedWidget, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget, QScrollArea, QBoxLayout,
 )
@@ -84,6 +84,50 @@ QWidget#board QLabel#markers { background: #10161b88; border-radius: 7px; paddin
 """
 
 
+
+# Keep the spectator stylesheet independent of the operator interface.
+STYLE += """
+QWidget {background:#FAFFFA; color:#0C1125;}
+QLabel {background:transparent;}
+QFrame#deskTitleBar, QLabel#heading, QFrame#clockChip {background:#0C1125; color:#FAFFFA;}
+QFrame#deskTitleBar QPushButton {color:#FAFFFA; background:transparent;}
+QFrame#deskTitleBar QPushButton:checked {background:#334766;}
+QPushButton {min-height:23px;}
+QLabel#status {color:#435377; padding:2px 12px;}
+QLabel#boardChip, QFrame#deskCard {background:#EFF2F0; color:#0C1125; border:none; border-radius:12px;}
+QFrame#clockChip QLabel {color:#FAFFFA;}
+QPushButton, QLineEdit, QComboBox, QSpinBox {border:1px solid #7C96DF; border-radius:9px; background:#EFF2F0;}
+QPushButton, QPushButton#outcome {color:#013CE0; background:#EFF2F0; border:1px solid #7C96DF; font-weight:500;}
+QPushButton#primary, QPushButton[corner="blue"], QFrame#blue QLabel#athlete {background:#2857a1; color:white; border:none;}
+QPushButton[corner="red"], QFrame#red QLabel#athlete {background:#a93545; color:white; border:none;}
+QFrame#red, QFrame#blue {background:#FAFFFA; border:2px solid #013CE0; border-radius:14px;}
+QFrame#red {border-color:#FF3347;}
+QFrame#red QLabel#points {color:#a93545;background:#f0dfe2;border-radius:8px;}
+QFrame#blue QLabel#points {color:#254c8e;background:#dfe8f6;border-radius:8px;}
+QLabel#athlete {border-radius:8px; padding:2px;}
+QPushButton:hover:enabled {border:1px solid #003CFD;}
+QPushButton[corner]:checked {background:#ABFA54;color:#0C1125;border:2px solid #0C1125;}
+QPushButton:disabled,QPushButton#primary:disabled,QPushButton[corner]:disabled {color:#56637A;background:#D9DFE9;}
+QTreeWidget {background:#FAFFFA; border:7px solid #D9D9D9; border-radius:12px;}
+QTreeWidget::item:selected {background:#E8EFFF;color:#013CE0;}
+QHeaderView::section {background:#EFF2F0; color:#003CFD;}
+QMenu::item:selected {background:#013CE0; color:white;}
+QDialog QLabel {color:#013CE0;font-weight:bold;}
+"""
+
+def brand_pixmap():
+    folder = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1] / "server/tournament_web/static"
+    pixmap = QPixmap(356, 80)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    painter.drawPixmap(0, -4, 88, 88, QPixmap(str(folder / "turno.png")))
+    QSvgRenderer(str(folder / "turno.svg")).render(painter, QRectF(99, 14, 248, 52))
+    painter.end()
+    pixmap.setDevicePixelRatio(2)
+    return pixmap
+
+
 def action_icon(path, color="#21466d"):
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
            f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2" '
@@ -108,7 +152,7 @@ def board_label(text="", name=""):
 class ScoreLabel(QLabel):
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        size = max(24, min(240, int(event.size().height() * 0.88)))
+        size = max(24, min(240, int(event.size().height() * 0.84), int(event.size().width() * 0.47)))
         style = f"font-size: {size}px;"
         if self.styleSheet() != style:
             self.setStyleSheet(style)
@@ -119,6 +163,7 @@ def corner(side, title, action=None):
     panel.setObjectName(side)
     layout = QVBoxLayout(panel)
     athlete = board_label("—", "athlete")
+    athlete.setWordWrap(False)
     athlete.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
     points = ScoreLabel("—")
     points.setObjectName("points")
@@ -134,13 +179,19 @@ def corner(side, title, action=None):
     return panel, athlete, points
 
 
+BOARD_DEFAULTS = dict(score=True, digits=1, score_size=100, names=True, names_size=100,
+                      clock=True, clock_size=100, leading_zero=False, category=True,
+                      numbers=True, marks=True, waiting=True)
+
+
 class Scoreboard(QWidget):
     """The board scales a single 1460 by 820 landscape layout to its window."""
     def __init__(self, mat):
         super().__init__()
         self.mat = mat
+        self.options = BOARD_DEFAULTS.copy()
         self.frame = None
-        self.setWindowTitle(f"SHARK · Табло · Ковёр {mat}")
+        self.setWindowTitle(f"TURNO · Табло · Ковёр {mat}")
         QShortcut(QKeySequence("Escape"), self, self.hide)
 
     def refresh(self, match, clock, waiting, scores, passivity):
@@ -190,34 +241,48 @@ class Scoreboard(QWidget):
                 ("red",20,"#941b22","#500b13","#ff303e","#460d13"),
                 ("blue",978,"#204780","#0e234d","#3279ff","#0c1e40"))):
             panel(x,88,461,660,top,bottom,edge,28,5)
-            parts = match.get(side,"—").upper().split(maxsplit=1)
-            label(x+24,111,413,152,"\n".join(parts),60)
-            painter.setPen(QPen(QColor(255,255,255,65),2))
-            painter.drawLine(x+32,291,x+429,291)
-            label(x+12,295,437,325,scores[i] if match else "—",266)
-            panel(x+15,632,431,98,bar,bar,bar,18)
-            label(x+32,645,245,68,"Пассивность",26,align=Qt.AlignLeft|Qt.AlignVCenter)
-            for n in range(3):
-                fill = "#ffd21a" if n<marks[i] else bar
-                panel(x+286+n*46,660,32,40,fill,fill,"#ffd21a" if n<marks[i] else "#75859b",4,2)
+            opts = {**self.options, "score": False, "marks": False} if match.get("scoreless") else self.options
+            low = 620 if opts["marks"] else 725
+            if opts["names"]:
+                parts = match.get(side,"—").upper().split()[:2]
+                label(x+24,111,413,152 if opts["score"] else low-128,
+                      "\n".join(parts), int((60 if opts["score"] else 95)*opts["names_size"]/100))
+            if opts["score"]:
+                y = 295 if opts["names"] else 110
+                if opts["names"]:
+                    painter.setPen(QPen(QColor(255,255,255,65),2))
+                    painter.drawLine(x+32,291,x+429,291)
+                text = str(scores[i]).zfill(opts["digits"]) if match else "—"
+                label(x+12,y,437,low-y,text,int(230*opts["score_size"]/100))
+            if opts["marks"]:
+                panel(x+15,632,431,98,bar,bar,bar,18)
+                label(x+32,645,245,68,"Пассивность",26,align=Qt.AlignLeft|Qt.AlignVCenter)
+                for n in range(3):
+                    fill = "#ffd21a" if n<marks[i] else bar
+                    panel(x+286+n*46,660,32,40,fill,fill,"#ffd21a" if n<marks[i] else "#75859b",4,2)
         category = match.get("category","Ожидание схватки")
         parts = category.split(" · ")
         title = category
         if len(parts)==4:
             title = {"М":"Мальчики","Ж":"Девочки"}.get(parts[1],parts[1])+" "+parts[2]+" лет" if parts[2].split("–")[0].isdigit() and int(parts[2].split("–")[0])<18 else parts[1]+" · "+parts[2]
-        panel(512,87,436,75,"#20272d","#20272d","#333c43",19)
-        label(520,90,420,69,title,40)
-        details = [str(match.get("stage") or match.get("round") or "")]
-        if len(parts)==4:
-            details.append(parts[3])
-        label(512,164,436,58,"   /   ".join(filter(None,details)),31,"#b9c3ce")
-        for x,caption,value in ((515,"Ковёр",self.mat),(740,"Схватка",match.get("position","—"))):
-            panel(x,233,208,97,"#181d21","#181d21","#424b54",15,2)
-            label(x,238,208,36,caption,23,"#c6ced6")
-            label(x,267,208,60,value,42)
-        panel(512,358,436,237,"#232a30","#14181b","#323a42",23)
-        label(520,369,420,48,"Время схватки",30,"#b8c2cd")
-        label(520,409,420,181,clock[1:] if clock.startswith("0") and len(clock)>4 else clock,158)
+        if opts["category"]:
+            panel(512,87,436,75,"#20272d","#20272d","#333c43",19)
+            label(520,90,420,69,title,40)
+            details = [str(match.get("stage") or match.get("round") or "")]
+            if len(parts)==4:
+                details.append(parts[3])
+            label(512,164,436,58,"   /   ".join(filter(None,details)),31,"#b9c3ce")
+        if opts["numbers"]:
+            for x,caption,value in ((515,"Ковёр",self.mat),(740,"Схватка",match.get("position","—"))):
+                panel(x,233,208,97,"#181d21","#181d21","#424b54",15,2)
+                label(x,238,208,36,caption,23,"#c6ced6")
+                label(x,267,208,60,value,42)
+        if opts["clock"]:
+            panel(512,358,436,237,"#232a30","#14181b","#323a42",23)
+            label(520,369,420,48,"Время схватки",30,"#b8c2cd")
+            label(520,409,420,181,clock[1:] if not opts["leading_zero"] and clock.startswith("0") and len(clock)>4 else clock,int(145*opts["clock_size"]/100))
+        if not (opts["waiting"] or match.get("board_outcome") or match.get("judge_pause")):
+            return
         panel(512,621,436,112,"#181d21","#181d21","#333c43",20)
         outcome = match.get("board_outcome") or match.get("judge_pause")
         if outcome:
@@ -271,14 +336,15 @@ class MatDesk(QWidget):
         self.conflict = False
         self.connection_error = False
         self.queue_signature = None
-        self.setWindowTitle(f"SHARK · Судейский пульт · Ковёр {mat}")
+        self.setWindowTitle(f"TURNO · Судейский пульт · Ковёр {mat}")
         self.setWindowFlag(Qt.FramelessWindowHint)
-        self.resize(1080, 670)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1080, screen.width() - 48), min(670, screen.height() - 48))
         self.setStyleSheet(STYLE)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
-        heading = QLabel(f"SHARK · Судейский пульт · Ковёр {mat}")
+        heading = QLabel(f"TURNO · Судейский пульт · Ковёр {mat}")
         heading.setObjectName("heading")
         self.desk_heading = heading
         heading.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -288,10 +354,19 @@ class MatDesk(QWidget):
         title_layout.setContentsMargins(0, 0, 0, 0)
         title_layout.setSpacing(0)
         icon = QLabel()
-        icon.setPixmap(self.windowIcon().pixmap(30, 30))
+        icon.setPixmap(brand_pixmap())
+        self.brand = icon
         icon.setContentsMargins(10, 0, 0, 0)
         title_layout.addWidget(icon)
         title_layout.addWidget(heading, 1)
+        self.showing_queue = False
+        self.next_queue_poll = 0
+        self.queue_tab = QPushButton("Список")
+        self.fight_tab = QPushButton("Пульт")
+        for button, show_queue in ((self.queue_tab, True), (self.fight_tab, False)):
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked, visible=show_queue: self.show_queue(visible))
+            title_layout.addWidget(button)
         self.settings = QSettings("ISTOK Pro", "MatDesk")
         settings_button = QPushButton("Настройки")
         settings_button.setObjectName("deskSettings")
@@ -320,6 +395,7 @@ class MatDesk(QWidget):
         self.viewport_panel.setFrameShape(QFrame.NoFrame)
         self.viewport_panel.setWidgetResizable(True)
         self.viewport_panel.setWidget(self.pages)
+        self.viewport_panel.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.viewport_panel, 1)
         queue_page = QWidget()
         queue_layout = QVBoxLayout(queue_page)
@@ -333,7 +409,7 @@ class MatDesk(QWidget):
         self.queue.setUniformRowHeights(True)
         self.queue.header().setSectionResizeMode(QHeaderView.Stretch)
         self.queue.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.queue.setMaximumHeight(245)
+        self.queue.setMinimumHeight(100)
         queue_layout.addWidget(self.queue)
         self.open_match = QPushButton("Принять выбранную схватку")
         self.open_match.setObjectName("primary")
@@ -354,7 +430,7 @@ class MatDesk(QWidget):
         queue_actions.addWidget(queue_display)
         queue_actions.addStretch()
         queue_layout.addLayout(queue_actions)
-        queue_layout.addStretch()
+        queue_layout.setStretchFactor(self.queue, 1)
         self.pages.addWidget(queue_page)
 
         self.fight_page = QWidget()
@@ -374,7 +450,9 @@ class MatDesk(QWidget):
         self.clock_state = board_label("")
         self.red_score, self.blue_score = QSpinBox(), QSpinBox()
         self.period = QSpinBox()
-        self.period.setRange(1, 9)
+        self.period.setRange(1, 3)
+        self.period.setReadOnly(True)
+        self.period.setButtonSymbols(QSpinBox.NoButtons)
         self.period.valueChanged.connect(self.save_controls)
         self.remaining = QSpinBox()
         self.remaining.setRange(0, 3600)
@@ -397,8 +475,8 @@ class MatDesk(QWidget):
         clock_chip.setObjectName("clockChip")
         clock_row = QHBoxLayout(clock_chip)
         clock_row.addWidget(self.clock)
-        clock_details = QVBoxLayout()
-        clock_details.setSpacing(0)
+        clock_details = QHBoxLayout()
+        clock_details.setSpacing(6)
         clock_details.addWidget(self.clock_period)
         clock_details.addWidget(self.clock_state)
         clock_row.addLayout(clock_details)
@@ -412,41 +490,55 @@ class MatDesk(QWidget):
         board = QHBoxLayout()
         self.board_layout = board
         self.point_buttons = []
+        self.score_widgets = []
+        self.scoring_buttons = []
         self.victory_buttons = {}
         self.outcome_menus = {}
         self.event_buttons = {}
-        self.ready_buttons = {}
+        self.passivity_timer = QTimer(self)
+        self.passivity_timer.setSingleShot(True)
+        self.passivity_timer.timeout.connect(self.confirm_passivity)
+        self.passive_side = None
         self.quick_results = []
         self.corner_labels = []
         self.passivity_fields = (QSpinBox(), QSpinBox())
         for side, label, score, marks in zip(("red", "blue"), ("Красный", "Синий"),
                                             (self.red_score, self.blue_score), self.passivity_fields):
             panel, name, points = corner(side, label)
+            panel.findChild(QLabel, "cornerTitle").hide()
+            name.setAccessibleName(label)
             self.corner_labels.append((name, points))
             column = panel.layout()
 
             actions = QHBoxLayout()
-            for increment in (1, 2, 3, 4):
-                button = QPushButton(f"+{increment}")
+            for increment in (-1, 1, 2, 3, 4):
+                button = QPushButton(f"{increment:+d}")
                 button.setProperty("corner", side)
                 button.clicked.connect(lambda checked, field=score, value=increment:
                                        field.setValue(field.value() + value) if field.isEnabled() else None)
                 self.point_buttons.append(button)
+                self.score_widgets.append(button)
+                self.scoring_buttons.append(button)
                 actions.addWidget(button)
             column.addLayout(actions)
             score.setRange(0, 999)
             score.valueChanged.connect(self.save_controls)
             marks.setRange(0, 3)
+            marks.setReadOnly(True)
+            marks.setButtonSymbols(QSpinBox.NoButtons)
             marks.valueChanged.connect(self.save_controls)
             corrections = QHBoxLayout()
-            corrections.addWidget(QLabel("Баллы"))
+            score_label = QLabel("Баллы")
+            marks_label = QLabel("Пассивность")
+            corrections.addWidget(score_label)
             corrections.addWidget(score, 1)
-            corrections.addWidget(QLabel("Пассивность"))
+            corrections.addWidget(marks_label)
             corrections.addWidget(marks, 1)
-            passive = QPushButton("+1")
-            passive.setToolTip("Добавить пассивность")
-            passive.clicked.connect(lambda checked, field=marks: self.add_point(field))
+            passive = QPushButton("15 с")
+            passive.setToolTip("Запустить или отменить отсчёт пассивности")
+            passive.clicked.connect(lambda checked, value=side: self.toggle_passivity(value))
             self.point_buttons.append(passive)
+            self.score_widgets.extend((points, score_label, score, marks_label, marks, passive))
             corrections.addWidget(passive)
             column.addLayout(corrections)
             victory = QPushButton("Победа")
@@ -481,25 +573,19 @@ class MatDesk(QWidget):
                 quick.itemAt(i).widget().setObjectName("outcome")
             column.addLayout(quick)
             events = QHBoxLayout()
-            for title, short in (("Замечание", "Зам."), ("Опоздание", "Опозд."),
-                                 ("Нарушение", "Наруш."), ("Активность", "Актив.")):
+            for title, short in (("Запрещённое действие", "Предупреждения"),):
                 button = QPushButton()
                 button.setProperty("shortLabel", short)
-                button.setToolTip(f"{title}: нажмите для +1")
+                button.setToolTip(f"Зафиксировать предупреждение: {title.lower()}")
                 button.setAccessibleName(title)
                 button.clicked.connect(lambda checked, value=side, event=title:
-                                       self.add_corner_event(value, event))
+                                       self.issue_warning(value, "illegal"))
                 events.addWidget(button, 1)
                 self.event_buttons[side, title] = button
             column.addSpacing(3)
             column.addLayout(events)
             checks = QHBoxLayout()
-            ready = QPushButton("Готов")
-            ready.setCheckable(True)
-            ready.clicked.connect(lambda checked, value=side: self.set_corner_ready(value, checked))
-            self.ready_buttons[side] = ready
-            checks.addWidget(ready)
-            for title in ("Ожидание", "Экипировка", "Медпомощь"):
+            for title in ("Экипировка", "Медпомощь"):
                 button = QPushButton(title)
                 button.clicked.connect(lambda checked, value=side, kind=title:
                                        self.pause_for_corner(value, kind))
@@ -514,8 +600,10 @@ class MatDesk(QWidget):
         timing.addStretch()
         adjustments.addWidget(QLabel("Осталось"))
         adjustments.addWidget(self.remaining)
-        adjustments.addWidget(QLabel("Период"))
+        period_label = QLabel("Период")
+        adjustments.addWidget(period_label)
         adjustments.addWidget(self.period)
+        self.score_widgets.extend((self.extra, self.period, period_label, self.clock_period))
         self.wait_button = QPushButton("Запустить ожидание")
         self.wait_button.clicked.connect(self.toggle_wait)
         adjustments.addWidget(self.wait_button)
@@ -546,6 +634,10 @@ class MatDesk(QWidget):
         self.pause_icon = action_icon("M8 5v14M16 5v14", "white")
         self.toggle.setIconSize(QSize(16, 16))
         self.display = Scoreboard(mat)
+        self.board_key = f"board/{mat}/"
+        for key, default in BOARD_DEFAULTS.items():
+            value = self.settings.value(self.board_key + key, default, type=type(default))
+            self.display.options[key] = value
         for key_name, spin in (("F2", self.red_score), ("F3", self.blue_score)):
             QShortcut(QKeySequence(key_name), self, lambda field=spin: self.add_point(field))
         QShortcut(QKeySequence("F4"), self, self.toggle_clock)
@@ -563,17 +655,18 @@ class MatDesk(QWidget):
         if not hasattr(self, "board_layout"):
             return
         width = event.size().width()
-        compact = width < 1050 or event.size().height() < 770
-        stacked = width < 820
-        short = event.size().height() < 660
-        narrow = width < 670
+        compact = width < 1150 or event.size().height() < 830
+        stacked = width < 790
+        short = event.size().height() < 695
+        narrow = width < 760
         mode = (compact, stacked, short, narrow)
         if getattr(self, "layout_mode", None) == mode:
             return
         self.layout_mode = mode
         self.board_layout.setDirection(QBoxLayout.TopToBottom if stacked else QBoxLayout.LeftToRight)
         self.queue_actions.setDirection(QBoxLayout.TopToBottom if stacked else QBoxLayout.LeftToRight)
-        self.desk_heading.setText(f"Ковёр {self.mat}" if narrow else f"SHARK · Судейский пульт · Ковёр {self.mat}")
+        self.brand.setVisible(width >= 760)
+        self.desk_heading.setText(f"Ковёр {self.mat}" if narrow else f"Судейский пульт · Ковёр {self.mat}")
         self.fight_title.setVisible(not stacked and not short)
         for group in self.pages.findChildren(QHBoxLayout) + self.pages.findChildren(QVBoxLayout):
             group.setSpacing(3 if short or stacked else 6)
@@ -582,6 +675,8 @@ class MatDesk(QWidget):
         self.finish.setText("Сдать" if narrow else "Сдать результат")
         self.finish.setToolTip("Сдать результат")
         self.render_score()
+        margin = 4 if compact else 15
+        self.viewport_panel.setViewportMargins(margin, 0, margin, 0)
         self.layout().setSpacing(2 if short else 4 if compact else 9)
         self.delivery.setContentsMargins(10, 0, 10, 0 if short else 4)
         compact_style = """
@@ -639,11 +734,14 @@ class MatDesk(QWidget):
         self.persist()
 
     def load_controls(self):
+        self.passivity_timer.stop()
+        self.passive_side = None
         self.wait_deadline = None
         self.wait_remaining = (self.state['match'] or {}).get('waiting', 120)
         match = self.state["match"] or {}
         for widget in (self.remaining, self.red_score, self.blue_score, self.period, self.winner, self.reason, *self.passivity_fields):
             widget.blockSignals(True)
+        self.remaining.setMaximum(match["seconds"] if match.get("scoreless") else 3600)
         self.remaining.setValue(match.get("remaining", match.get("seconds", 180)))
         self.red_score.setValue(match.get("red_score", 0))
         self.blue_score.setValue(match.get("blue_score", 0))
@@ -657,6 +755,8 @@ class MatDesk(QWidget):
         self.reason.addItems(reasons)
         special = ("Сдача", "Невозможность продолжать", "Неявка",
                    "Несоответствие экипировки", "По предупреждениям", "Дополнительное время")
+        if match.get("scoreless"):
+            special = ("Нокаут", "Досрочная победа")
         for side, menu in self.outcome_menus.items():
             menu.clear()
             for reason in special:
@@ -673,6 +773,11 @@ class MatDesk(QWidget):
             widget.blockSignals(False)
 
     def save_controls(self):
+        match = self.state["match"] or {}
+        if self.passivity_timer.isActive() and (
+                self.red_score.value(), self.blue_score.value()) != (match.get("red_score", 0), match.get("blue_score", 0)):
+            self.passivity_timer.stop()
+            self.passive_side = None
         if self.state["match"] and not self.state["pending"]:
             try:
                 self.record()
@@ -690,11 +795,16 @@ class MatDesk(QWidget):
             return
         if self.deadline is None and self.remaining.value():
             self.state["match"].pop("judge_pause", None)
+            self.state["match"]["bout_clock_started"] = True
+            self.wait_remaining = self.wait_seconds()
+            self.wait_deadline = None
             self.deadline = monotonic() + self.remaining.value()
         elif self.deadline is not None:
             left = self.seconds_left()
             self.deadline = None
             self.remaining.setValue(left)
+            self.passivity_timer.stop()
+            self.passive_side = None
         self.save_controls()
         self.update_controls()
 
@@ -708,8 +818,10 @@ class MatDesk(QWidget):
         return max(0, int(self.wait_deadline - monotonic() + 0.999))
 
     def toggle_wait(self):
-        if self.wait_deadline is None or self.wait_seconds() == 0:
-            self.wait_deadline = monotonic() + (self.wait_seconds() or 120)
+        if self.wait_seconds() == 0 or (self.state["match"] or {}).get("bout_clock_started"):
+            return
+        if self.wait_deadline is None:
+            self.wait_deadline = monotonic() + self.wait_seconds()
         else:
             self.wait_remaining = self.wait_seconds()
             self.wait_deadline = None
@@ -728,32 +840,119 @@ class MatDesk(QWidget):
         scores = (self.red_score.value(), self.blue_score.value())
         passivity = tuple(field.value() for field in self.passivity_fields)
         for side, score, (name_label, points_label) in zip(("red", "blue"), scores, self.corner_labels):
-            name_label.setText(match[side] if match else "—")
+            full_name = match[side] if match else "—"
+            name_label.setToolTip(full_name)
+            name_label.setText(name_label.fontMetrics().elidedText(
+                full_name, Qt.ElideRight, max(120, name_label.width() - 12)))
             points_label.setText(str(score) if match else "—")
-        ready = match.get("ready_corners", {}) if match else {}
-        for side, button in self.ready_buttons.items():
-            button.setChecked(ready.get(side, False))
-            button.setText("Готов ✓" if ready.get(side) else "Готов")
         if match and match.get("judge_pause"):
             self.clock_state.setText(match["judge_pause"])
-        events = match.get("judge_events", {}) if match else {}
         for (side, title), button in self.event_buttons.items():
-            count = events.get(side, {}).get(title, 0)
-            button.setText(f"{button.property('shortLabel')} · {count}")
+            count = self.warning_count(side)
+            button.setText(f"{button.property('shortLabel')} · {count}/4")
+        if self.passivity_timer.isActive():
+            remaining = (self.passivity_timer.remainingTime() + 999) // 1000
+            self.clock_state.setText(f"Пассивность · {remaining} с")
         for side, button in self.victory_buttons.items():
             button.setChecked(self.winner.currentData() == side)
         waiting = self.wait_seconds()
         pause_wait = self.wait_deadline is not None and waiting
-        self.wait_button.setText("Пауза ожидания" if pause_wait else
-                                 "Ожидание" if self.width() < 670 else "Запустить ожидание")
+        wait_caption = "Третий вызов" if not waiting else "Второй вызов" if waiting <= 60 else "Первый вызов"
+        self.wait_button.setText("Пауза · " + wait_caption if pause_wait else wait_caption if not waiting else "Вызов")
         self.toggle.setIcon(self.play_icon if self.deadline is None else self.pause_icon)
         pending = self.state["pending"]
+        self.wait_button.setEnabled(bool(waiting and match and not pending and not match.get("bout_clock_started")))
         if match and pending and pending["action"] == "result":
             match = {**match, "board_outcome": pending["data"]["reason"]}
         self.display.refresh(match, clock, waiting, scores, passivity)
 
+    def edit_board(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Оформление табло · Ковёр " + str(self.mat))
+        layout = QVBoxLayout(dialog)
+        preview = Scoreboard(self.mat)
+        preview.setParent(dialog)
+        preview.setMinimumSize(320,180)
+        preview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        preview.refresh(dict(red="Антон Орлов", blue="Илья Волков", position=3,
+                             category="Грэпплинг · М · 16–17 · 63 кг", stage="Финал"),
+                        "03:25", 90, [7,12], [1,2])
+        layout.addWidget(preview, 1)
+        fields = {}
+        def redraw(*args):
+            for key, widget in fields.items():
+                if isinstance(widget, QCheckBox):
+                    preview.options[key] = widget.isChecked()
+                elif isinstance(widget, QComboBox):
+                    preview.options[key] = widget.currentIndex()+1
+                else:
+                    preview.options[key] = widget.value()
+            preview.update()
+
+        controls = QWidget()
+        form = QFormLayout(controls)
+        for key,title in (("score","Счёт"),("names","Имена"),("clock","Таймер")):
+            row = QHBoxLayout()
+            check = fields[key] = QCheckBox(title)
+            row.addWidget(check)
+            size = fields[key+"_size"] = QSpinBox()
+            size.setRange(40,150)
+            size.setSuffix(" %")
+            size.setSingleStep(5)
+            row.addWidget(size)
+            if key == "score":
+                combo = fields["digits"] = QComboBox()
+                combo.addItems(["7 : 12","07 : 12","007 : 012"])
+                row.addWidget(combo)
+            if key == "clock":
+                zero = fields["leading_zero"] = QCheckBox("03:25 вместо 3:25")
+                row.addWidget(zero)
+            form.addRow(row)
+        for key,title in (("category","Категория, вес и этап"),("numbers","Номер ковра и схватки"),
+                          ("marks","Пассивность"),("waiting","Время ожидания")):
+            fields[key] = QCheckBox(title)
+            form.addRow(fields[key])
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(controls)
+        scroll.setMinimumHeight(120)
+        layout.addWidget(scroll,1)
+        for widget in fields.values():
+            if isinstance(widget,QCheckBox):
+                widget.toggled.connect(redraw)
+            elif isinstance(widget,QComboBox):
+                widget.currentIndexChanged.connect(redraw)
+            else:
+                widget.valueChanged.connect(redraw)
+
+        def populate(options):
+            for key, widget in fields.items():
+                if isinstance(widget,QCheckBox):
+                    widget.setChecked(options[key])
+                elif isinstance(widget,QComboBox):
+                    widget.setCurrentIndex(options[key]-1)
+                else:
+                    widget.setValue(options[key])
+            redraw()
+        populate(self.display.options)
+        buttons = QDialogButtonBox()
+        buttons.addButton("Сбросить",QDialogButtonBox.ResetRole).clicked.connect(lambda: populate(BOARD_DEFAULTS))
+        buttons.addButton("Отмена",QDialogButtonBox.RejectRole)
+        buttons.addButton("Применить",QDialogButtonBox.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(620,min(730,self.screen().availableGeometry().height()-60))
+        if dialog.exec_() == QDialog.Accepted:
+            self.display.options = preview.options.copy()
+            for key,value in self.display.options.items():
+                self.settings.setValue(self.board_key + key,value)
+            self.display.update()
+
     def fill_settings_menu(self):
         self.settings_menu.clear()
+        self.settings_menu.addAction("Оформление табло…", self.edit_board)
+        self.settings_menu.addSeparator()
         match = self.state.get("match") or {}
         events = match.get("score_events", [])
         if events:
@@ -794,7 +993,11 @@ class MatDesk(QWidget):
 
     def update_controls(self):
         active = bool(self.state["match"] and not self.state["pending"])
-        self.pages.setCurrentIndex(1 if self.state["match"] else 0)
+        queue_visible = self.showing_queue or not self.state["match"]
+        self.pages.setCurrentIndex(0 if queue_visible else 1)
+        self.queue_tab.setChecked(queue_visible)
+        self.fight_tab.setChecked(not queue_visible)
+        self.fight_tab.setEnabled(bool(self.state["match"]))
         idle = not self.state["match"] and not self.state["pending"]
         local = bool(self.state["reserved"])
         self.open_match.setEnabled(bool(idle and self.queue.currentItem() and
@@ -808,12 +1011,24 @@ class MatDesk(QWidget):
         self.delivery.setText(f"В резерве: {len(self.state['reserved'])}    Неподтверждённых результатов: {unsent}")
         for widget in (self.wait_button, self.red_score, self.blue_score, self.period, self.toggle, self.reason, self.winner, self.finish, *self.victory_buttons.values(), *self.point_buttons, *self.passivity_fields):
             widget.setEnabled(active)
-        reasons = (self.state["match"] or {}).get("reasons", [])
+        match = self.state["match"] or {}
+        reasons = match.get("reasons", [])
+        scoreless = match.get("scoreless", False)
+        for widget in self.score_widgets:
+            widget.setVisible(not scoreless)
+        for widget in (self.red_score, self.blue_score, self.period, *self.passivity_fields):
+            widget.setEnabled(active and not scoreless)
+        for widget in (self.red_score, self.blue_score, *self.scoring_buttons):
+            widget.setEnabled(active and not scoreless and self.period.value() != 3)
         for button, reason in self.quick_results:
+            button.setVisible(not scoreless)
             button.setEnabled(active and (not reasons or reason in reasons))
-        for button in (*self.event_buttons.values(), *self.ready_buttons.values()):
-            button.setEnabled(active)
-        self.extra.setEnabled(active and self.period.value() == 1)
+        for (side, _), button in self.event_buttons.items():
+            button.setEnabled(active and self.warning_count(side) < 4)
+            button.setVisible(not scoreless)
+        can_extend = self.period.value() == 1 or (self.period.value() == 2 and match.get("positional_overtime"))
+        self.extra.setEnabled(active and not scoreless and can_extend and self.remaining.value() == 0
+                              and self.red_score.value() == self.blue_score.value())
         self.remaining.setEnabled(active and self.deadline is None)
 
     def enqueue(self, match, action, **fields):
@@ -876,15 +1091,17 @@ class MatDesk(QWidget):
                 self.enqueue(match, "start")
 
     def overtime(self):
-        if self.deadline is None and self.remaining.value() == 0 and self.red_score.value() == self.blue_score.value():
-            self.period.setValue(2)
-            self.remaining.setValue(self.state["match"].get("extra_seconds", 60))
-        else:
-            self.status.setText("Дополнительный раунд доступен после основного времени при равном счёте.")
+        if not self.extra.isEnabled():
+            return
+        period = self.period.value() + 1
+        self.period.setValue(period)
+        self.remaining.setValue(self.state["match"].get("extra_seconds", 60) if period == 2 else 60)
+        self.update_controls()
 
-    def set_corner_ready(self, side, ready):
-        self.state["match"].setdefault("ready_corners", {})[side] = ready
-        self.save_controls()
+    def show_queue(self, visible):
+        self.showing_queue = visible
+        self.next_queue_poll = 0
+        self.update_controls()
 
     def pause_for_corner(self, side, kind):
         if self.deadline is not None:
@@ -892,11 +1109,49 @@ class MatDesk(QWidget):
         self.state["match"]["judge_pause"] = f"{kind} · {self.state['match'][side]}"
         self.save_controls()
 
-    def add_corner_event(self, side, title):
+    def warning_count(self, side):
+        match = self.state["match"] or {}
+        return match.get("warnings", {}).get(side, match.get(side + "_passivity", 0))
+
+    def toggle_passivity(self, side):
+        if self.passive_side == side:
+            self.passivity_timer.stop()
+            self.passive_side = None
+        elif self.deadline is not None and self.warning_count(side) < 4:
+            self.passive_side = side
+            self.passivity_timer.start(15000)
+        else:
+            self.status.setText("Отсчёт пассивности доступен во время схватки.")
+        self.render_score()
+
+    def confirm_passivity(self):
+        side, self.passive_side = self.passive_side, None
+        if self.deadline is not None and side:
+            self.toggle_clock()
+            if QMessageBox.question(self, "Пассивность", "Судья подтвердил предупреждение за пассивность?") == QMessageBox.Yes:
+                self.issue_warning(side, "passivity")
+
+    def issue_warning(self, side, kind):
         match = self.state["match"]
-        events = match.setdefault("judge_events", {}).setdefault(side, {})
-        events[title] = events.get(title, 0) + 1
+        if not match or match.get("scoreless") or self.state["pending"] or self.warning_count(side) >= 4:
+            return
+        if kind == "illegal" and QMessageBox.question(self, "Предупреждение", "Судья подтвердил запрещённое действие?") != QMessageBox.Yes:
+            return
+        count = self.warning_count(side) + 1
+        match.setdefault("warnings", {})[side] = count
+        opponent = "blue" if side == "red" else "red"
+        if kind == "passivity" and count < 4:
+            marks = self.passivity_fields[0 if side == "red" else 1]
+            marks.setValue(marks.value() + 1)
+        if count == 4:
+            if self.deadline is not None:
+                self.toggle_clock()
+            reason = "По предупреждениям" if self.reason.findText("По предупреждениям") >= 0 else "Дисквалификация"
+            self.choose_winner(opponent, reason)
+        elif self.period.value() == 1:
+            self.add_point(self.blue_score if side == "red" else self.red_score)
         self.save_controls()
+        self.update_controls()
 
     def choose_special_result(self, side, reason):
         margin = self.red_score.value() - self.blue_score.value()
@@ -911,9 +1166,21 @@ class MatDesk(QWidget):
         self.choose_winner(side, reason)
 
     def choose_winner(self, side, reason=None):
+        if (self.state["match"] or {}).get("scoreless"):
+            self.winner.setCurrentIndex(self.winner.findData(side))
+            if reason:
+                self.reason.setCurrentText(reason)
+            self.render_score()
+            return
         score = self.red_score.value(), self.blue_score.value()
         margin = score[0] - score[1] if side == "red" else score[1] - score[0]
         if reason is None:
+            if self.period.value() == 3 and not margin:
+                reason = "Дополнительное время"
+                self.winner.setCurrentIndex(self.winner.findData(side))
+                self.reason.setCurrentText(reason)
+                self.render_score()
+                return
             if margin < 0:
                 self.status.setText("У выбранного угла меньше баллов. Проверьте счёт или выберите досрочный исход.")
                 self.render_score()
@@ -935,8 +1202,11 @@ class MatDesk(QWidget):
         if not self.winner.currentData() or not self.reason.currentText().strip():
             self.status.setText("Выберите исход и укажите основание завершения.")
             return
+        match = self.state["match"]
+        winner = match.get(self.winner.currentData(), self.winner.currentText())
+        score = "" if match.get("scoreless") else f"\nСчёт {self.red_score.value()} : {self.blue_score.value()}."
         if QMessageBox.question(self, "Сдать результат",
-                                f"{self.state['match'].get(self.winner.currentData(), self.winner.currentText())} · {self.reason.currentText()}\nСчёт {self.red_score.value()} : {self.blue_score.value()}. Сдать результат?") != QMessageBox.Yes:
+                                f"{winner} · {self.reason.currentText()}{score}\nСдать результат?") != QMessageBox.Yes:
             return
         if self.deadline is not None:
             self.toggle_clock()
@@ -986,6 +1256,7 @@ class MatDesk(QWidget):
                     self.state = old_state
                     raise
                 self.load_controls()
+                self.showing_queue = False
                 self.queue.clear()
                 self.queue_signature = None
                 self.status.setText("Схватка принята." if self.state["match"] else "Результат подтверждён сервером.")
@@ -1028,6 +1299,8 @@ class MatDesk(QWidget):
             self.remaining.setValue(left)
             if left == 0:
                 self.deadline = None
+                self.passivity_timer.stop()
+                self.passive_side = None
                 self.update_controls()
         self.render_score()
         if self.future:
@@ -1048,11 +1321,14 @@ class MatDesk(QWidget):
         elif pending:
             self.future = self.executor.submit(request_json, self.server, self.key,
                                                f'{path}/matches/{pending["id"]}/{pending["action"]}', pending["data"])
+        elif match and self.showing_queue and monotonic() >= self.next_queue_poll:
+            self.next_queue_poll = monotonic() + 3
+            self.future = self.executor.submit(request_json, self.server, self.key, path + "/queue")
         elif match:
             data = {"id": match["id"], "remaining": self.seconds_left(), "period": self.period.value(),
                     "red_score": self.red_score.value(), "blue_score": self.blue_score.value(),
                     "red_passivity": self.passivity_fields[0].value(), "blue_passivity": self.passivity_fields[1].value(),
-                    "running": self.deadline is not None}
+                    "board": self.display.options.copy(), "running": self.deadline is not None}
             self.future = self.executor.submit(request_json, self.server, self.key, path + "/live", data)
         else:
             self.future = self.executor.submit(request_json, self.server, self.key, path + "/queue")
@@ -1083,10 +1359,21 @@ def valid_address(server):
 
 def connect_dialog():
     dialog = QDialog()
-    dialog.setWindowTitle("SHARK · Подключение судейского пульта")
+    dialog.setWindowTitle("TURNO · Подключение судейского пульта")
     dialog.setMinimumWidth(390)
     dialog.setStyleSheet(STYLE)
     form = QFormLayout(dialog)
+    form.setContentsMargins(20, 16, 20, 18)
+    form.setSpacing(10)
+    logo = QLabel()
+    logo.setPixmap(brand_pixmap())
+    logo.setAlignment(Qt.AlignCenter)
+    logo.setStyleSheet("background:#0C1125;border-radius:10px;padding:5px;")
+    form.addRow(logo)
+    title = QLabel("ПОДКЛЮЧЕНИЕ СУДЕЙСКОГО ПУЛЬТА")
+    title.setAlignment(Qt.AlignCenter)
+    title.setStyleSheet("font-size:18px;font-weight:bold;color:#013CE0;")
+    form.addRow(title)
     address = QLineEdit("http://127.0.0.1:18763")
     number = QSpinBox()
     number.setRange(1, 100)
@@ -1099,6 +1386,7 @@ def connect_dialog():
     form.addRow("Ключ ковра", secret)
     form.addRow(error)
     buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    buttons.button(QDialogButtonBox.Ok).setObjectName("primary")
     buttons.button(QDialogButtonBox.Ok).setText("Подключить")
     buttons.button(QDialogButtonBox.Cancel).setText("Отмена")
     form.addRow(buttons)
@@ -1107,7 +1395,7 @@ def connect_dialog():
         if not valid_address(address.text().strip().rstrip("/")):
             error.setText("Укажите адрес в формате http://192.168.10.10:18763.")
         elif not secret.text().strip() or not secret.text().strip().isascii():
-            error.setText("Введите ключ ковра из окна сервера.")
+            error.setText("Введите код своего ковра из раздела «Ковры и коды подключения».")
         else:
             dialog.accept()
 
@@ -1127,7 +1415,7 @@ def launch_desk(app, server, mat, key, storage, on_error):
             return 1
         try:
             window = MatDesk(server, mat, key, storage)
-            window.showMaximized()
+            window.show()
             return app.exec_()
         finally:
             lock.unlock()

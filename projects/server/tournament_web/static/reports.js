@@ -1,37 +1,61 @@
+function reportAge(person,state) {
+  const rule = state.catalog?.find(r => r.category === person.category);
+  if (rule) return rule.age;
+  const match = person.category.match(/(?:^|\D)(6[–-]7|8[–-]9|10[–-]11|12[–-]13|14[–-]15|16[–-]17|18[–-]20|20\+)/);
+  if (match) return match[1].replace("-", "–");
+  const age = Number(person.age);
+  if (age >= 6 && age < 18) return (age-age%2) + "–" + (age-age%2+1);
+  return age >= 20 ? "20+" : age >= 18 ? "18–20" : "Без возраста";
+}
+
 function reportCategories() {
   const select = byId("report-category");
   const prior = select.value;
   const state = archived || snapshot;
   byId("original-json").hidden = !state.has_original;
+  const ages = byId("age-filter");
+  const selectedAge = ages.value;
+  const options = [...new Set(Object.values(state.roster).map(p => reportAge(p,state)))].sort((a,b) => a.localeCompare(b,"ru",{numeric:true}));
+  ages.replaceChildren(new Option("Все возрасты",""), ...options.map(a => new Option(a,a)));
+  if (options.includes(selectedAge)) ages.value = selectedAge;
   const names = new Set([...Object.values(state.roster).map(p => p.category), ...Object.keys(state.places || {})]);
   select.replaceChildren(new Option("Все категории", ""), ...[...names].sort().map(n => new Option(n, n)));
   if (names.has(prior)) select.value = prior;
 }
 
-function printReport(weighing) {
-  const state = archived || snapshot;
+function printReport(weighing, state = archived || snapshot, category = byId("report-category").value) {
   const paper = byId("paper");
-  const category = byId("report-category").value;
+  if (!weighing && !category) return showStatus("Выберите категорию для печати результатов.", true);
   const rows = weighing ? Object.values(state.roster) : state.matches.filter(m => m.status === "completed");
-  const selected = rows.filter(r => !category || r.category === category);
+  const age = weighing && byId("age-filter").value;
+  const selected = rows.filter(r => (!category || r.category === category) && (!age || reportAge(r,state) === age));
   if (!selected.length) return showStatus("Для выбранного документа пока нет записей.", true);
   paper.replaceChildren();
-  for (const name of [...new Set(selected.map(r => r.category))].sort()) {
+  paper.classList.toggle("weigh-sheet", weighing);
+  if (weighing) {
+    const printed = new Intl.DateTimeFormat("ru-RU", {dateStyle:"short", timeStyle:"short"}).format(new Date());
+    paper.append(element("h2", state.name + " · Ведомость взвешивания"));
+    paper.append(element("p", [state.event_date?.split("-").reverse().join("."), "Печать " + printed].filter(Boolean).join(" · ")));
+  }
+  for (const name of [...new Set(selected.map(r => r.category))].sort((a,b) => a.localeCompare(b,"ru",{numeric:true}))) {
     const page = element("section");
-    page.append(element("h1", state.name), element("h2", weighing ? "Ведомость взвешивания" : "Протокол результатов схваток"),
+    if (weighing) {
+      page.className = "weigh-group";
+      page.append(element("h3",name));
+    } else page.append(element("h1", state.name), element("h2", weighing ? "Ведомость взвешивания" : "Протокол результатов схваток"),
       element("h3", name));
     const table = element("table");
     const header = table.createTHead().insertRow();
-    const columns = weighing ? ["№", "ФИО", "Клуб", "Возраст", "Вес, кг", "Явка", "Подпись"] :
+    const columns = weighing ? ["ФИО", "Возраст", "Заявленный вес, кг", "Явка", "Вес после взвешивания, кг"] :
       ["Ковёр", "Этап", "Красный", "Синий", "Счёт", "Победитель", "Основание"];
     columns.forEach(c => header.append(element("th", c)));
     const body = table.createTBody();
     const group = selected.filter(r => r.category === name);
     if (weighing) group.sort((a,b) => a.name.localeCompare(b.name, "ru"));
-    group.forEach((r, i) => {
+    group.forEach(r => {
       const row = body.insertRow();
-      const values = weighing ? [i+1, r.name, r.club, r.age, r.weight, r.absent ? "Неявка" : "", ""] :
-        [r.mat, r.stage || r.round, r.red, r.blue, r.red_score + " : " + r.blue_score, r[r.winner] || "Ничья", r.reason];
+      const values = weighing ? [r.name, r.age, r.registered_weight, r.absent ? "Неявка" : r.checked_at || r.weight != null ? "Явка" : "", r.weight] :
+        [r.mat, r.stage || r.round, r.red, r.blue, r.scoreless ? "" : r.red_score + " : " + r.blue_score, r[r.winner] || "Ничья", r.reason];
       values.forEach(v => { row.insertCell().textContent = v ?? ""; });
       if (!weighing && r.score_events?.length) {
         const cell = body.insertRow().insertCell();
@@ -46,7 +70,7 @@ function printReport(weighing) {
       page.append(element("h3", "Итоговые места"));
       for (const [place, athlete] of state.places[name]) page.append(element("div",place + " место · " + athlete));
     }
-    page.append(element("p", weighing ? "Судья на взвешивании __________________" : "Главный секретарь __________________"));
+    if (!weighing) page.append(element("p", "Главный секретарь __________________"));
     paper.append(page);
   }
   printPaper();
@@ -57,20 +81,26 @@ function printPaper() {
   try { window.print(); } finally { document.body.classList.remove("printing-report"); }
 }
 
-function printDiplomas() {
-  const state = archived || snapshot;
-  const category = byId("report-category").value;
+function printDiplomas(state = archived || snapshot, category = byId("report-category").value, recipient = null) {
+  byId("paper").classList.remove("weigh-sheet");
+  if (!category) return showStatus("Выберите категорию для печати грамот.", true);
   const pages = [];
   const places = Object.entries(state.places || {}).sort(([a], [b]) => a.localeCompare(b, "ru"));
   for (const [name, entries] of places) {
     if (category && name !== category) continue;
     for (const [place, athlete] of entries) {
-      if (place < 1 || place > 3) continue;
+      if (place < 1 || place > 3 || (recipient && (recipient.place !== place || recipient.athlete !== athlete))) continue;
       const page = element("section");
       page.className = "diploma";
-      page.append(element("p", state.name), element("h1", "Грамота"), element("p", "Награждается"),
-        element("h2", athlete), element("p", "За " + place + "-е место"), element("p", name),
-        element("p", "Главный судья __________________"));
+      page.append(element("p", "НАГРАЖДАЕТСЯ"), element("h2", athlete),
+        element("p", "за " + ["", "I", "II", "III"][place] + " место"),
+        element("p", (name.split(" · ").includes("Ж") ? "победила в " : name.split(" · ").includes("М") ? "победил в " : "в ") + state.name),
+        element("p", "в категории «" + name + "»"));
+      const location = element("footer");
+      const city = state.city ? (/^г\./i.test(state.city) ? state.city : "г. " + state.city) : "";
+      location.append(element("div", [city, state.region ? "регион " + state.region : ""].filter(Boolean).join(" · ")),
+        element("div", state.event_date?.split("-").reverse().join(".") || ""));
+      page.append(location);
       pages.push(page);
     }
   }
@@ -92,7 +122,7 @@ if (adminMode) {
   byId("bracket-pdf").onclick = () => downloadRounds(byId("category-filter").value, "");
   byId("weigh-sheet").onclick = () => printReport(true);
   byId("result-sheet").onclick = () => printReport(false);
-  byId("diplomas").onclick = printDiplomas;
+  byId("diplomas").onclick = () => printDiplomas();
   byId("report-source").onfocus = async () => {
     try {
       const list = await api("/api/admin/archive");

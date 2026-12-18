@@ -44,7 +44,7 @@ SIBERIA_WEIGHTS = (
     (12, 13, (27, 30, 34, 38, 42, 46, 50, 55, 60, 66, 72, 90), (27, 30, 34, 38, 42, 46, 50, 72)),
     (14, 15, (29, 32, 35, 38, 42, 47, 53, 59, 66, 73, 100), (28, 30, 32, 34, 37, 40, 44, 48, 52, 57, 80)),
     (16, 17, (39, 42, 46, 50, 54, 58, 63, 69, 76, 85, 110), (36, 38, 40, 43, 46, 49, 52, 56, 60, 65, 90)),
-    (18, 19, (58, 62, 66, 71, 77, 84, 92, 130), (49, 53, 58, 64, 71, 90)),
+    (18, 20, (58, 62, 66, 71, 77, 84, 92, 130), (49, 53, 58, 64, 71, 90)),
     (20, 120, (62, 66, 71, 77, 84, 92, 100, 130), (53, 58, 64, 71, 90)),
 )
 
@@ -67,7 +67,13 @@ def siberia_catalog():
     return categories
 
 
-CATALOGS = {"standard": CATEGORIES, "siberia-2026": siberia_catalog()}
+for rule in siberia_catalog().values():
+    if rule["young"] < 12:
+        for discipline in ("Грэпплинг", "Грэпплинг-ги"):
+            name = rule["category"].replace(rule["discipline"], discipline)
+            CATEGORIES[name] = dict(rule, category=name, discipline=discipline)
+
+CATALOGS = {"full-contact": {}, "standard": CATEGORIES, "siberia-2026": siberia_catalog()}
 
 
 UWW_REASONS = {
@@ -77,7 +83,14 @@ UWW_REASONS = {
 }
 
 
+FULL_CONTACT_REASONS = dict.fromkeys(
+    ("Активное действие", "Нокаут", "Досрочная победа", "Дисквалификация"), 0
+)
+
+
 def result_reasons(profile, category):
+    if profile == "full-contact":
+        return FULL_CONTACT_REASONS
     if profile != "siberia-2026":
         return REASONS
     young = CATALOGS[profile][category]["young"]
@@ -90,6 +103,8 @@ def result_reasons(profile, category):
 def validate_result(red, blue, winner, reason, reasons=REASONS):
     if winner not in ("red", "blue") or reason not in reasons:
         raise ValueError("Выберите победителя и основание из списка.")
+    if reasons is FULL_CONTACT_REASONS and (red or blue):
+        raise ValueError("В фулл-контакте баллы не выставляются.")
     margin = (red - blue) if winner == "red" else (blue - red)
     if reason == "Техническое преимущество" and margin < 15:
         raise ValueError("Для технического преимущества требуется разница минимум 15 баллов.")

@@ -52,7 +52,8 @@ def timetable(snapshot):
                     cell.append(line(f"{label} · {bout[side]}", bold=winner == side, color=color))
                 if completed:
                     outcome = {"red": "Победа красного", "blue": "Победа синего"}.get(winner, "Ничья")
-                    cell.append(line(f"{bout['red_score']} : {bout['blue_score']} · {outcome}", 8))
+                    result = bout["reason"] if bout.get("scoreless") else f"{bout['red_score']} : {bout['blue_score']}"
+                    cell.append(line(f"{result} · {outcome}", 8))
             row.append(cell)
         rows.append(row)
     if len(rows) > 1:

@@ -60,7 +60,8 @@ def check_state(state):
         grouped.setdefault(m["category"], []).append(m)
     if "draws" not in state:
         return
-    if (set(grouped) | set(roster)) - set(state["draws"]):
+    if set(grouped) - set(state["draws"]) or (
+            not state.get("manual_draw") and set(roster) - set(state["draws"])):
         raise ValueError()
     for category, names in state["draws"].items():
         if not isinstance(names, list) or sorted(names) != sorted(roster.get(category, [])) or len(names) != len(set(names)):

@@ -22,7 +22,7 @@ from werkzeug.exceptions import HTTPException
 
 from projects.server.integrity import check_entries, check_journal, check_state, migrate_legacy
 from projects.server.recovery import Snapshots, read_copy, persistent_keys
-from projects.shared.grappling import CATALOGS, CATEGORIES, next_pairs, ranking, result_reasons, validate_result
+from projects.shared.grappling import CATALOGS, CATEGORIES, next_pairs, pool_rounds, ranking, result_reasons, validate_result
 from projects.shared.scheduling import create_bracket, generate_schedule, get_local_ip
 
 
@@ -119,7 +119,23 @@ def import_roster(file, profile="standard"):
         try:
             workbook = load_workbook(BytesIO(file.read()), read_only=True, data_only=True)
             try:
-                rows = list(workbook.active.values)
+                rows = []
+                sheets = workbook.worksheets
+                sheets.sort(key=lambda sheet: sheet != workbook.active)
+                for sheet in sheets:
+                    if sheet.sheet_state != "visible":
+                        continue
+                    values = list(sheet.values)
+                    if not rows:
+                        rows = values
+                    for i, row in enumerate(values[:50]):
+                        labels = {str(v).strip().lower() for v in row}
+                        if (labels & {"фио", "имя", "name"} and labels & {"категория", "category"}) or {"фамилия", "дата рождения", "тэг"} <= labels:
+                            rows = values[i:]
+                            break
+                    else:
+                        continue
+                    break
             finally:
                 workbook.close()
         except (BadZipFile, InvalidFileException, KeyError, OSError, ParseError) as error:
@@ -137,7 +153,8 @@ def import_roster(file, profile="standard"):
 
     roster = {}
     aliases = {"имя": "name", "фио": "name", "категория": "category", "клуб": "club",
-               "возраст": "age", "вес": "weight", "весовая категория": "weight_group"}
+               "пол": "sex", "возраст": "age", "вес": "weight", "весовая категория": "weight_group",
+               "заявленный вес": "registered_weight", "вес после взвешивания": "weight"}
     if not rows:
         raise ValueError("Файл пуст.")
     is_application = application_rows(rows, CATALOGS[profile])
@@ -153,9 +170,10 @@ def import_roster(file, profile="standard"):
         if not any(value is not None and str(value).strip() for value in row):
             continue
         fields = {key: str(value if value is not None else "").strip() for key, value in zip(headers, row)}
-        name, category = fields.get("name"), fields.get("category")
-        if not name or not category or name.upper() == "ПРОПУСК":
-            raise ValueError(f"Строка {line}: проверьте ФИО и категорию.")
+        name = fields.get("name")
+        category = fields.get("category") or "Требуется назначить категорию"
+        if not name or name.upper() == "ПРОПУСК":
+            raise ValueError(f"Строка {line}: проверьте ФИО.")
         category = categories.setdefault(category.casefold(), category)
         key = (category.casefold(), name.casefold())
         if key in seen:
@@ -250,7 +268,25 @@ def match_position(matches, match_id, mat):
 
 def reasons_for(state, category):
     profile = state.get("profile", "standard")
-    return result_reasons(profile if category in CATALOGS[profile] else "standard", category)
+    if profile == "siberia-2026" and category not in CATALOGS[profile]:
+        profile = "standard"
+    return result_reasons(profile, category)
+
+
+def full_contact_seconds(category, roster):
+    group = re.search(r"^\s*[МЖ](?:ФК)?\s*(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?(?=\s|·|\+|$)(?!\s*кг)",
+                      category, flags=re.IGNORECASE)
+    if not group:
+        group = re.search(r"(?<!\d)(12|14|16)\s*[-–—]\s*(13|15|17)(?!\d)|(?<!\d)(18)\s*\+", category)
+    if group:
+        ages = {int(value) for value in group.groups() if value is not None}
+    else:
+        ages = {person.get("age") for person in roster.values()
+                if person["category"] == category and person["admitted"]}
+    durations = {180 if age and 12 <= age <= 15 else 240 if age and age >= 16 else None for age in ages}
+    if len(durations) != 1 or None in durations:
+        raise ValueError(f"Укажите возрастную группу фулл-контакта в категории «{category}».")
+    return durations.pop()
 
 
 def included_in_draw(person, catalog):
@@ -302,16 +338,30 @@ def advance(state, category, mats):
         if match["mat"] in waiting and match["status"] != "completed":
             waiting[match["mat"]] += 1
     order = max((match_order(match) for match in matches.values()), default=0)
+    scoreless = profile == "full-contact"
+    pairs = list(next_pairs(state["draws"][category], played))
+    if not pairs:
+        return
     seconds = rule["seconds"] if rule else 240
-    previous_mat = played[-1]["mat"] if played else None
+    if scoreless:
+        seconds = full_contact_seconds(category, state["roster"])
+    previous_mat = state.get("assignments", {}).get(category, played[-1]["mat"] if played else None)
     mat = previous_mat if previous_mat in waiting else min(waiting, key=waiting.get)
-    for stage, red, blue in next_pairs(state["draws"][category], played):
+    names = state["draws"][category]
+    pools = {"Круг": names} if len(names) < 6 else {"Группа А": names[::2], "Группа Б": names[1::2]} if len(names) < 8 else {}
+    rounds = {(stage, a, b): number for stage, group in pools.items() for number, (a, b) in pool_rounds(group)}
+    for stage, red, blue in pairs:
         order += 1
         matches[uuid4().hex] = dict(category=category, red=red, blue=blue, mat=mat,
             stage=stage, round=stage, queue_order=order, seconds=seconds,
             reasons=list(reasons_for(state, category)),
-            extra_seconds=120 if rule and profile == "siberia-2026" and seconds >= 240 else 60,
-            status="waiting", version=1)
+            extra_seconds=0 if scoreless else 120 if seconds >= 240 else 60,
+            positional_overtime=bool(rule and rule["young"] >= 14 and not scoreless),
+            status="waiting", version=1, scoreless=scoreless, round_number=rounds.get((stage, red, blue)))
+
+
+ADMIN_KEY_LENGTH = 22
+MAT_CODE_LENGTH = 11
 
 
 def create_app(database, admin_key, mat_keys):
@@ -324,6 +374,20 @@ def create_app(database, admin_key, mat_keys):
     app = Flask(__name__, template_folder="tournament_web", static_folder="tournament_web/static")
     app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
     snapshots = Snapshots(database)
+    import base64
+    original_keys = mat_keys.copy()
+    count_path = Path(database).with_suffix(".mats.json")
+
+    def code(number):
+        digest = hmac.digest(admin_key.encode(), f"shark-mat-{number}".encode(), "sha256")
+        return base64.urlsafe_b64encode(digest[:16]).decode().rstrip("=")
+
+    def configure(count):
+        nonlocal mat_keys
+        mat_keys = {i: original_keys.get(i, code(i)) for i in range(1, count + 1)}
+
+    if count_path.exists():
+        configure(json.loads(count_path.read_text()))
     seen = {}
     live = {}
     live_path = Path(database).with_suffix(".display.json")
@@ -341,7 +405,7 @@ def create_app(database, admin_key, mat_keys):
     @app.before_request
     def before_important_change():
         if request.method == "POST" and request.path.endswith(("/archive", "/correct")):
-            authorize(admin_key)
+            authorize_admin(admin_key)
             snapshots.save(required=True)
 
     @app.after_request
@@ -375,19 +439,37 @@ def create_app(database, admin_key, mat_keys):
     def rebuild_waiting_categories(state, categories):
         if "draws" not in state:
             return
+        if state.get("manual_draw"):
+            categories = categories.intersection(state["assignments"])
         state["matches"] = {key: match for key, match in state["matches"].items()
                             if match["category"] not in categories}
         for category in sorted(categories):
             names = [person["name"] for person in state["roster"].values()
                      if person["admitted"] and person["category"] == category]
             secrets.SystemRandom().shuffle(names)
+            if len(names) >= 2 and "assignments" in state and category not in state["assignments"]:
+                abort(409, "Выберите ковёр для новой категории в карточке участника.")
             state["draws"][category] = names
             advance(state, category, mat_keys)
 
     def authorize(key):
         candidate = request.headers.get("Authorization", "").encode()
         if not key or not hmac.compare_digest(candidate, f"Bearer {key}".encode()):
-            abort(401, "Проверьте ключ доступа.")
+            abort(401, "Проверьте ключ для этого раздела и адрес сервера.")
+
+    def authorize_admin(key):
+        candidate = request.headers.get("Authorization", "").encode()
+        if not hmac.compare_digest(candidate, f"Bearer {key[:ADMIN_KEY_LENGTH]}".encode()):
+            authorize(key)
+
+    def authorize_mat(mat):
+        if mat in mat_keys:
+            candidate = request.headers.get("Authorization", "").encode()
+            generated = code(mat)
+            if any(hmac.compare_digest(candidate, f"Bearer {value}".encode())
+                   for value in (generated[:MAT_CODE_LENGTH], generated)):
+                return
+        authorize(mat_keys.get(mat))
 
     def validate_version(match, data):
         if type(data.get("version")) is not int or data["version"] != match["version"]:
@@ -433,7 +515,7 @@ def create_app(database, admin_key, mat_keys):
                                     lost.discard(m["blue"] if m["winner"] == "red" else m["red"])
                             podium.extend((3, name) for name in sorted(lost))
                     places[category] = podium
-        return {"name": state["name"], "revision": state["revision"], "matches": matches, "places": places,
+        return {"name": state["name"], "event_date": state.get("event_date", ""), "city": state.get("city", ""), "region": state.get("region", ""), "revision": state["revision"], "matches": matches, "places": places,
                 "mats": sorted(set(mat_keys) | set(positions))}
 
     @app.errorhandler(HTTPException)
@@ -447,7 +529,7 @@ def create_app(database, admin_key, mat_keys):
     @app.get("/")
     @app.get("/admin")
     def admin_page():
-        return render_template("index.html", mode="admin")
+        return render_template("index.html", mode="admin", today=datetime.now().date().isoformat())
 
     @app.get("/schedule")
     def schedule_page():
@@ -495,7 +577,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/mats/<int:mat>/live")
     def live_update(mat):
-        authorize(mat_keys.get(mat))
+        authorize_mat(mat)
         data = payload()
         match_id = data.get("id")
         if not isinstance(match_id, str):
@@ -508,13 +590,26 @@ def create_app(database, admin_key, mat_keys):
             value = data.get(field)
             if type(value) is not int or not minimum <= value <= maximum:
                 raise ValueError("Проверьте состояние табло.")
+        if match.get("scoreless") and (data["red_score"] or data["blue_score"]
+                                      or data["period"] != 1 or data["remaining"] > match["seconds"]):
+            raise ValueError("Проверьте таймер фулл-контакта. Баллы и дополнительный раунд недоступны.")
         markers = {field: data.get(field, 0) for field in ("red_passivity", "blue_passivity")}
         running = data.get("running", False)
         if any(type(value) is not int or not 0 <= value <= 3 for value in markers.values()) or type(running) is not bool:
             raise ValueError("Проверьте состояние табло.")
+        options = data.get("board", {})
+        if not isinstance(options, dict):
+            raise ValueError("Проверьте параметры табло.")
+        board = {key: options[key] for key in ("score", "names", "clock", "category", "numbers",
+                 "marks", "waiting", "leading_zero") if type(options.get(key)) is bool}
+        for key in ("score_size", "names_size", "clock_size", "digits"):
+            value = options.get(key)
+            low, high = (1, 3) if key == "digits" else (40, 150)
+            if type(value) is int and low <= value <= high:
+                board[key] = value
         with live_lock:
             seen[mat] = time()
-            live[mat] = {"id": match_id, "updated": time(), "running": running, **markers,
+            live[mat] = {"id": match_id, "board": board, "updated": time(), "running": running, **markers,
                          **{field: data[field] for field in limits}}
             try:
                 temporary = live_path.with_suffix(".tmp")
@@ -526,20 +621,48 @@ def create_app(database, admin_key, mat_keys):
 
     @app.get("/api/admin")
     def admin_state():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         state = transact()
         profile = state.get("profile", "standard")
         catalog = CATALOGS[profile]
         with live_lock:
             connected = {mat: time() - seen.get(mat, 0) < 10 for mat in mat_keys}
-        return jsonify(connected=connected, backup_status=snapshots.status, has_original="legacy_source" in state, **public_state(state, detailed=True), roster=state["roster"], assignable_mats=sorted(mat_keys), profile=profile,
-                       matrix=category_matrix(state["roster"], catalog), catalog=list(catalog.values()), published="draws" in state, legacy=bool(state["matches"]) and "draws" not in state)
+        return jsonify(mat_codes={i: code(i)[:MAT_CODE_LENGTH] for i in mat_keys}, connected=connected, backup_status=snapshots.status, has_original="legacy_source" in state, **public_state(state, detailed=True), roster=state["roster"], assignable_mats=sorted(mat_keys), profile=profile,
+                       matrix=category_matrix(state["roster"], catalog), catalog=list(catalog.values()),
+                       published="draws" in state, assigned_categories=sorted(state.get("assignments", {})),
+                       printed_categories=sorted(state.get("printed_categories", [])),
+                       manual_draw=state.get("manual_draw", False),
+                       mats_locked=bool(state["roster"] or state["matches"] or "draws" in state or state.get("mats_locked")),
+                       draft=public_state(state["pending_draw"])["matches"] if "pending_draw" in state else [],
+                       legacy=bool(state["matches"]) and "draws" not in state)
+
+    @app.post("/api/admin/results/printed")
+    def mark_printed():
+        authorize_admin(admin_key)
+        data = payload()
+        category, printed = data.get("category"), data.get("printed")
+        if not isinstance(category, str) or type(printed) is not bool:
+            raise ValueError("Укажите категорию и отметку о печати.")
+
+        def save(state):
+            if category not in public_state(state)["places"]:
+                abort(409, "В категории ещё нет итоговых мест.")
+            flags = set(state.get("printed_categories", []))
+            if printed:
+                flags.add(category)
+            else:
+                flags.discard(category)
+            state["printed_categories"] = sorted(flags)
+            state["revision"] += 1
+            return {"ok": True}
+
+        return jsonify(transact(save))
 
     @app.get("/api/admin/rounds.pdf")
     @app.get("/api/admin/rounds.docx")
     def rounds_report():
         from projects.server.timetable import round_sheets
-        authorize(admin_key)
+        authorize_admin(admin_key)
         source = request.args.get("archive")
         if source:
             if not source.isdecimal() or len(source) > 16:
@@ -564,14 +687,14 @@ def create_app(database, admin_key, mat_keys):
 
     @app.get("/api/admin/archive")
     def archive_list():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         with closing(sqlite3.connect(database)) as conn:
             return jsonify([{"id": key, "name": json.loads(raw)["name"]} for key, raw in
                             conn.execute("SELECT id,state FROM tournament WHERE id>1 ORDER BY id DESC")])
 
     @app.get("/api/admin/archive/<int:key>")
     def archive_read(key):
-        authorize(admin_key)
+        authorize_admin(admin_key)
         with closing(sqlite3.connect(database)) as conn:
             row = conn.execute("SELECT state FROM tournament WHERE id=? AND id>1", (key,)).fetchone()
         if not row:
@@ -581,13 +704,16 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/admin/archive")
     def archive_current():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         revision = payload().get("revision")
         with closing(sqlite3.connect(database)) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             raw = conn.execute("SELECT state FROM tournament WHERE id=1").fetchone()[0]
             state = json.loads(raw)
-            if revision != state["revision"] or not state["matches"] or any(
+            if state.get("pending_draw"):
+                abort(409, "Сначала опубликуйте или отмените черновик сетки.")
+            registration_only = state.get("profile") == "full-contact" and bool(state["roster"])
+            if revision != state["revision"] or (not state["matches"] and not registration_only) or any(
                     m["status"] != "completed" for m in state["matches"].values()):
                 abort(409, "Архивирование доступно после завершения всех схваток.")
             conn.execute("INSERT INTO tournament(state) VALUES (?)", (raw,))
@@ -598,7 +724,7 @@ def create_app(database, admin_key, mat_keys):
     @app.get("/api/admin/backup")
     def backup():
         from tempfile import TemporaryDirectory
-        authorize(admin_key)
+        authorize_admin(admin_key)
         with TemporaryDirectory() as directory:
             path = Path(directory) / "tournament.sqlite3"
             with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(path)) as target:
@@ -614,7 +740,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/admin/backup/preview")
     def preview_backup():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         request.max_content_length = 128 * 1024 * 1024
         records = read_copy(request.files["file"], validate_copy)
         state = records[1]
@@ -626,7 +752,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/admin/restore")
     def restore():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         request.max_content_length = 128 * 1024 * 1024
         records = read_copy(request.files["file"], validate_copy)
         restored = records[1]
@@ -651,15 +777,16 @@ def create_app(database, admin_key, mat_keys):
 
     @app.get("/api/admin/results.csv")
     def export_results():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         output = StringIO()
         writer = csv.writer(output, delimiter=";")
         writer.writerow(("Категория", "Ковёр", "Красный", "Синий", "Счёт красного", "Счёт синего", "Исход", "Основание"))
         for match in transact()["matches"].values():
             if match["status"] == "completed":
                 winner = {"red": match["red"], "blue": match["blue"], "draw": "Ничья"}[match["winner"]]
+                scores = ["", ""] if match.get("scoreless") else [match["red_score"], match["blue_score"]]
                 fields = [match["category"], match["mat"], match["red"], match["blue"],
-                          match["red_score"], match["blue_score"], winner, match["reason"]]
+                          *scores, winner, match["reason"]]
                 writer.writerow(["'" + value if isinstance(value, str) and value.lstrip().startswith(
                     ("=", "+", "-", "@")) else value for value in fields])
         return send_file(BytesIO(output.getvalue().encode("utf-8-sig")), mimetype="text/csv",
@@ -667,7 +794,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.get("/api/admin/original.json")
     def original_tournament():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         archive = request.args.get("archive")
         if archive:
             with closing(sqlite3.connect(database)) as conn:
@@ -683,7 +810,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.get("/api/admin/roster.json")
     def export_roster():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         state = transact()
         data = {"format": "istok-roster", "version": 1, "name": state["name"],
                 "profile": state.get("profile", "standard"),
@@ -693,11 +820,54 @@ def create_app(database, admin_key, mat_keys):
                          as_attachment=True, download_name="shark-roster.json",
                          mimetype="application/json", max_age=0)
 
+    @app.post("/api/admin/competition")
+    def update_competition():
+        authorize_admin(admin_key)
+        data = payload()
+        fields = {}
+        for field in ("name", "event_date", "city", "region"):
+            value = data.get(field, "")
+            if not isinstance(value, str):
+                raise ValueError("Проверьте параметры соревнования.")
+            fields[field] = value.strip()
+        if not fields["name"] or not fields["event_date"]:
+            raise ValueError("Укажите название и дату соревнования.")
+        if not any(char.isalnum() for char in fields["name"]):
+            raise ValueError("В названии нужна хотя бы одна буква или цифра.")
+        if len(fields["city"]) > 100 or len(fields["region"]) > 12:
+            raise ValueError("Проверьте длину названия города и номера региона.")
+        try:
+            fields["event_date"] = datetime.strptime(fields["event_date"], "%Y-%m-%d").date().isoformat()
+        except ValueError:
+            raise ValueError("Проверьте дату соревнования.") from None
+
+        def save(state):
+            if not state["roster"]:
+                abort(409, "Сначала загрузите заявки.")
+            if data.get("revision") != state["revision"]:
+                abort(409, "Данные соревнования изменились. Проверьте параметры и сохраните снова.")
+            state.update(fields)
+            state["revision"] += 1
+            return {"ok": True}
+
+        return jsonify(transact(save))
+
     @app.post("/api/admin/import")
     def import_file():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         file = request.files.get("file")
         name = request.form.get("name", "").strip()
+        event_date = request.form.get("event_date", "").strip()
+        if not name or not event_date:
+            raise ValueError("Введите название и дату соревнования.")
+        if not any(char.isalnum() for char in name):
+            raise ValueError("В названии нужна хотя бы одна буква или цифра.")
+        try:
+            event_date = datetime.strptime(event_date, "%Y-%m-%d").date().isoformat()
+        except ValueError:
+            raise ValueError("Проверьте дату соревнования.") from None
+        if event_date < datetime.now().date().isoformat():
+            raise ValueError("Выберите сегодняшнюю дату или более позднюю.")
         if not file:
             raise ValueError("Выберите файл заявок.")
         profile = request.form.get("profile", "standard")
@@ -707,8 +877,10 @@ def create_app(database, admin_key, mat_keys):
             roster, metadata = import_roster(file, profile)
         except (UnicodeDecodeError, csv.Error, AttributeError, TypeError, OverflowError) as error:
             raise ValueError("Не удалось прочитать файл заявок.") from error
-        name = name or metadata.get("name", "")
-        profile = metadata.get("profile", profile)
+        imported_profile = metadata.get("profile", profile)
+        if "profile" in request.form and imported_profile != profile:
+            raise ValueError("Вид спорта в файле отличается от выбранного при входе.")
+        profile = imported_profile
         if not name:
             raise ValueError("Укажите название турнира.")
 
@@ -716,9 +888,13 @@ def create_app(database, admin_key, mat_keys):
             person["admitted"] = included_in_draw(person, CATALOGS[profile])
         migrated = {}
         if "legacy" in metadata:
+            if profile == "full-contact":
+                raise ValueError("Для фулл-контакта загрузите список заявок без готовых сеток.")
             try:
                 migrated = migrate_legacy(metadata["legacy"], roster, mat_keys)
                 validate_copy({**empty, **migrated, "profile": profile, "roster": roster})
+                if all(m["status"] == "waiting" for m in migrated["matches"].values()):
+                    migrated = {"legacy_source": metadata["legacy"]}
             except (TypeError, KeyError, IndexError, AttributeError, OverflowError) as error:
                 raise ValueError("Не удалось сопоставить состав, сетку и расписание старого турнира.") from error
         with closing(sqlite3.connect(database, timeout=5)) as conn, conn:
@@ -732,14 +908,15 @@ def create_app(database, admin_key, mat_keys):
                     abort(409, "Завершите схватки, которые сейчас идут на коврах, перед загрузкой другого турнира.")
                 snapshots.save(required=True)
                 conn.execute("INSERT INTO tournament(state) VALUES (?)", (raw,))
-            next_state = {**empty, **migrated, "name": name, "roster": roster, "profile": profile,
+            next_state = {**empty, **migrated, "name": name, "event_date": event_date, "city": request.form.get("city", "").strip()[:100],
+                          "region": request.form.get("region", "").strip()[:12], "roster": roster, "profile": profile,
                           "revision": state["revision"] + 1}
             conn.execute("UPDATE tournament SET state=? WHERE id=1", (json.dumps(next_state),))
         return jsonify(count=len(roster), matches=len(migrated.get("matches", {}))), 201
 
     @app.post("/api/admin/roster/<person_id>")
     def update_participant(person_id):
-        authorize(admin_key)
+        authorize_admin(admin_key)
         data = payload()
         category = data.get("category")
         weight = data.get("weight")
@@ -765,9 +942,9 @@ def create_app(database, admin_key, mat_keys):
             if affected.intersection(state.get("fixed_pools", [])) and (
                     target != person["category"] or absent != bool(person.get("absent"))):
                 abort(409, "Состав перенесённой сетки зафиксирован.")
-            published = "draws" in state
-            if (state["matches"] and not published) or (published and any(
-                    m["status"] != "waiting" and m["category"] in affected for m in state["matches"].values())):
+            if "draws" not in state and any(m["category"] in affected for m in state["matches"].values()):
+                abort(409, "Удалите импортированное расписание перед изменением состава.")
+            if any(m["status"] != "waiting" and m["category"] in affected for m in state["matches"].values()):
                 abort(409, "В категории уже шли схватки. Состав зафиксирован.")
             if any(key != person_id and other["name"].casefold() == person["name"].casefold()
                    and other["category"].casefold() == target.casefold()
@@ -787,6 +964,8 @@ def create_app(database, admin_key, mat_keys):
             if moved:
                 person.pop("merged_into", None)
                 person.pop("merged_from", None)
+                if target != "Требуется назначить категорию":
+                    person.pop("review", None)
             person.update(category=target, absent=absent, weight=weight,
                           checked_at=datetime.now().isoformat(timespec="seconds"))
             if "age" in data:
@@ -798,38 +977,136 @@ def create_app(database, admin_key, mat_keys):
             person["admitted"] = included_in_draw(person, catalog)
             state["revision"] += 1
             if moved or attendance_changed:
+                new_mat = data.get("new_mat")
+                if new_mat and "assignments" in state and not state.get("manual_draw") and target not in state["assignments"]:
+                    if type(new_mat) is not int or new_mat not in mat_keys:
+                        raise ValueError("Проверьте номер ковра.")
+                    state["assignments"][target] = new_mat
                 rebuild_waiting_categories(state, affected)
             return person
 
         return jsonify(transact(save))
 
+    @app.post("/api/admin/mats")
+    def set_mats():
+        authorize_admin(admin_key)
+        data = payload()
+        count = data.get("count")
+        if type(count) is not int or not 1 <= count <= 64:
+            raise ValueError("Выберите от 1 до 64 ковров.")
+
+        def save(state):
+            if state["roster"] or state["matches"] or "draws" in state or state.get("mats_locked"):
+                abort(409, "Количество ковров задаётся до загрузки заявок.")
+            temp = count_path.with_suffix(".tmp")
+            temp.write_text(str(count))
+            temp.replace(count_path)
+            configure(count)
+            state["revision"] += 1
+            return {"ok": True}
+        return jsonify(transact(save))
+
+    @app.post("/api/admin/clear-schedule")
+    def clear_schedule():
+        authorize_admin(admin_key)
+        data = payload()
+
+        def save(state):
+            if data.get("revision") != state["revision"]:
+                abort(409, "Расписание изменилось. Обновите страницу.")
+            if any(m["status"] != "waiting" or m.get("reserved") for m in state["matches"].values()):
+                abort(409, "Есть резерв, начатые схватки или результаты. Расписание сохранено.")
+            for field in ("draws", "fixed_pools", "assignments", "manual_draw", "pending_draw", "printed_categories"):
+                state.pop(field, None)
+            state["matches"] = {}
+            state["revision"] += 1
+            return {"ok": True}
+        return jsonify(transact(save))
+
+    def selected_entries(state, assignments):
+        return sorted([key, person["name"], person["category"], person.get("age")]
+                      for key, person in state["roster"].items()
+                      if person["admitted"] and person["category"] in assignments)
+
+    def require_categories(state):
+        if any(not p.get("absent") and not p["admitted"] for p in state["roster"].values()):
+            abort(409, "Перед жеребьёвкой назначьте категории всем участникам, которые не отмечены как неявившиеся.")
+
     @app.post("/api/admin/draw")
     def draw():
-        authorize(admin_key)
+        authorize_admin(admin_key)
+        data = payload()
+        assignments = data.get("assignments")
         def save(state):
-            if state["matches"] or "draws" in state:
-                abort(409, "Расписание уже опубликовано.")
+            if data.get("revision") != state["revision"]:
+                abort(409, "Данные турнира изменились. Проверьте назначения.")
+            if state.get("pending_draw"):
+                abort(409, "Сначала опубликуйте или отмените текущий черновик.")
+            if state["matches"] and "draws" not in state:
+                abort(409, "В турнире уже есть импортированное расписание.")
             check_entries(state["roster"])
+            require_categories(state)
+            if not isinstance(assignments, dict) or not assignments or any(
+                    type(i) is not int or i not in mat_keys for i in assignments.values()):
+                raise ValueError("Выберите категории и назначьте им ковры.")
+            if assignments.keys() & state.get("assignments", {}).keys() or any(
+                    m["category"] in assignments for m in state["matches"].values()):
+                abort(409, "Для выбранной категории уже опубликована сетка.")
             groups = {}
-            catalog = CATALOGS[state.get("profile", "standard")]
-            for person in state["roster"].values():
-                if person["admitted"]:
-                    category = person["category"]
-                    groups.setdefault(category, []).append(person["name"])
-            if not any(len(names) >= 2 for names in groups.values()):
-                raise ValueError("Нужны как минимум два участника одной категории.")
-            state["draws"] = groups
+            entries = selected_entries(state, assignments)
+            for _, name, category, _ in entries:
+                groups.setdefault(category, []).append(name)
+            if groups.keys() != assignments.keys() or any(len(names) < 2 for names in groups.values()):
+                raise ValueError("Для каждой выбранной категории нужны минимум два участника.")
+            draft = {**empty, "name": state["name"], "profile": state.get("profile", "standard"),
+                     "roster": state["roster"], "entries": entries, "assignments": assignments,
+                     "draws": groups, "matches": {}}
+            catalog = CATALOGS[draft["profile"]]
             for category, names in sorted(groups.items(), key=lambda item: catalog.get(item[0], {}).get("young", 0)):
                 secrets.SystemRandom().shuffle(names)
-                advance(state, category, mat_keys)
+                advance(draft, category, mat_keys)
+            draft.pop("roster")
+            state["pending_draw"] = draft
             state["revision"] += 1
-            return public_state(state)
+            return {"ok": True}
+
+        return jsonify(transact(save))
+
+    @app.post("/api/admin/draw/publish")
+    @app.post("/api/admin/draw/discard")
+    def resolve_draw():
+        authorize_admin(admin_key)
+        revision = payload().get("revision")
+        publish = request.path.endswith("/publish")
+
+        def save(state):
+            draft = state.get("pending_draw")
+            if revision != state["revision"] or not draft:
+                abort(409, "Черновик изменился. Обновите страницу.")
+            if publish:
+                require_categories(state)
+                assignments = draft["assignments"]
+                if draft["entries"] != selected_entries(state, assignments):
+                    abort(409, "Состав категорий изменился. Отмените черновик и сформируйте сетку заново.")
+                if any(mat not in mat_keys for mat in assignments.values()):
+                    abort(409, "Один из ковров отключён. Сформируйте сетку заново.")
+                state.setdefault("assignments", {}).update(assignments)
+                state.setdefault("draws", {}).update(draft["draws"])
+                state["manual_draw"] = True
+                state["mats_locked"] = True
+                queue_end = max(map(match_order, state["matches"].values()), default=0)
+                for match_id, match in draft["matches"].items():
+                    state["matches"][match_id] = {**match, "queue_order": queue_end + match["queue_order"]}
+                check_state(state)
+            state.pop("pending_draw")
+            state["revision"] += 1
+            return {"ok": True}
 
         return jsonify(transact(save))
 
     @app.post("/api/admin/roster/merge")
     def merge_roster():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         data = payload()
         source, target = data.get("source"), data.get("target")
         if not all(isinstance(value, str) and value for value in (source, target)) or source == target:
@@ -861,7 +1138,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/admin/roster/exchange")
     def exchange_roster():
-        authorize(admin_key)
+        authorize_admin(admin_key)
         data = payload()
         first_id, second_id = data.get("first"), data.get("second")
         if not all(isinstance(value, str) for value in (first_id, second_id)) or first_id == second_id:
@@ -893,7 +1170,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/admin/matches/<match_id>/move")
     def move(match_id):
-        authorize(admin_key)
+        authorize_admin(admin_key)
         data = payload()
         target = data.get("mat")
         position = data.get("position")
@@ -910,6 +1187,8 @@ def create_app(database, admin_key, mat_keys):
                 abort(409, "Очередь изменилась. Обновите расписание и повторите перенос.")
             if match["status"] != "waiting":
                 abort(409, "Перенос доступен для ожидающей схватки.")
+            if target == match["mat"] and position == next(m["position"] for m in public_state(state)["matches"] if m["id"] == match_id):
+                raise ValueError("Выберите другой ковёр или измените позицию.")
             ordered = sorted((item for key, item in matches.items() if key != match_id and item["mat"] == target),
                              key=match_order)
             if position > len(ordered) + 1:
@@ -925,7 +1204,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.get("/api/mats/<int:mat>/queue")
     def queue(mat):
-        authorize(mat_keys.get(mat))
+        authorize_mat(mat)
         with live_lock:
             seen[mat] = time()
         state = public_state(transact())
@@ -934,7 +1213,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/mats/<int:mat>/reserve")
     def reserve(mat):
-        authorize(mat_keys.get(mat))
+        authorize_mat(mat)
         with live_lock:
             seen[mat] = time()
         data = payload()
@@ -971,7 +1250,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/admin/matches/<match_id>/correct")
     def correct_result(match_id):
-        authorize(admin_key)
+        authorize_admin(admin_key)
         data = payload()
 
         def save(state):
@@ -1023,7 +1302,7 @@ def create_app(database, admin_key, mat_keys):
 
     @app.post("/api/mats/<int:mat>/matches/<match_id>/<action>")
     def match_action(mat, match_id, action):
-        authorize(mat_keys.get(mat))
+        authorize_mat(mat)
         with live_lock:
             seen[mat] = time()
         data = payload()
@@ -1075,6 +1354,8 @@ def create_app(database, admin_key, mat_keys):
                     reasons = reasons_for(state, match["category"])
                     match["red_class"], match["blue_class"] = validate_result(red, blue, winner, reason, reasons)
                 events = data.get("score_events", [])
+                if match.get("scoreless") and events != []:
+                    raise ValueError("Для фулл-контакта журнал счёта не ведётся.")
                 check_journal(events, red, blue)
                 match["score_events"] = [{k: e[k] for k in ("red", "blue", "period", "remaining")} for e in events]
                 match.update(status="completed", red_score=red, blue_score=blue,
@@ -1113,7 +1394,7 @@ def main():
         from projects.server.recovery import standby
         standby(directory)
         return
-    parser = argparse.ArgumentParser(description="SHARK · Сервер турнира")
+    parser = argparse.ArgumentParser(description="TURNO · Сервер турнира")
     parser.add_argument("--config", required=not quick_start, type=Path, default=directory / "pilot-config.json")
     parser.add_argument("--db", type=Path, default=directory / "tournament-pilot.sqlite3")
     parser.add_argument("--host", default="0.0.0.0" if quick_start else "127.0.0.1")
@@ -1139,12 +1420,11 @@ def main():
     port = server.effective_port
     local_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
     url = f"http://{local_host}:{port}/admin"
-    print(f"SHARK · Секретариат: {url}", flush=True)
+    print(f"TURNO · Секретариат: {url}", flush=True)
     if quick_start:
         print(f"Адрес для пультов: http://{get_local_ip()}:{port}")
-        print(f"Ключ секретариата: {admin_key}")
-        for mat, key in mats.items():
-            print(f"Ключ ковра {mat}: {key}")
+        print(f"Ключ секретариата: {admin_key[:ADMIN_KEY_LENGTH]}")
+        print("Коды ковров доступны в разделе «Ковры и коды подключения».")
         print("Оставьте это окно открытым до завершения турнира.", flush=True)
         webbrowser.open(url)
     try:

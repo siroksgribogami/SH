@@ -96,11 +96,13 @@ def blank_rounds(state, matches, category=None):
                 cards = doc.add_table(rows=0, cols=2)
                 cards.style = "Table Grid"
                 cards.autofit = False
-                cards.columns[0].width = Mm(62)
-                cards.columns[1].width = Mm(21)
+                cards.columns[0].width = Mm(145)
+                cards.columns[1].width = Mm(41)
                 for m in bouts:
                     names = f"•  {m['red']}\n•  {m['blue']}"
                     row = add_row(cards, [names, ""], 13, left=(0,))
+                    row.cells[0].width = Mm(145)
+                    row.cells[1].width = Mm(41)
                     row.cells[0].paragraphs[0].paragraph_format.line_spacing = Pt(15)
     output = BytesIO()
     doc.save(output)

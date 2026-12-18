@@ -102,6 +102,15 @@ button:disabled { opacity: .55; cursor: default; }
   }
   #paper .diploma h1 { font-size: 40pt; margin: 12mm 0; }
   #paper .diploma h2 { font-size: 26pt; overflow-wrap: anywhere; }
+  #paper .diploma { border:0;font:19pt/1.35 Arial,sans-serif; }
+  #paper .diploma footer { margin-top:20mm;text-align:left; }
+  #paper section.diploma {
+    page:diploma-sheet; box-sizing:border-box; height:296mm; padding:15mm 22mm;
+    display:flex; flex-direction:column; justify-content:center;
+  }
+  #paper .diploma :is(p,h2) { margin:2mm 0; font:inherit; }
+  #paper .diploma footer { position:absolute; bottom:22mm; left:22mm; margin:0; font-size:15pt; }
+  #paper .diploma { position:relative; }
   header, #status, #admin, #login, .section-heading label, button, select { display: none !important; }
   main { width: 100%; margin: 0; }
   .mat { break-inside: avoid; }
@@ -129,6 +138,7 @@ button:disabled { opacity: .55; cursor: default; }
 .board-meta strong { display: block; font-size: 1.5em; color: white; }
 .board-timer span { color: #c6d0db; font-weight: 650; }
 .display #clock { font-size: clamp(1.5rem, 8vw, 8rem); font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.12; }
+.display #clock { white-space: nowrap; }
 .display #status { color: #ffd43b; font-weight: 650; margin: 0; }
 .board-passivity {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3em;
@@ -175,9 +185,6 @@ body[data-mode=admin] #status:not(:empty) { margin: .5rem 1rem; }
 }
 .secretariat-workspace { min-width: 0; min-height: 0; max-height: 100%; overflow: auto; padding: 10px; }
 .secretariat-workspace:has(#registration:not([hidden])) { display: flex; flex-direction: column; align-self: stretch; }
-.secretariat-workspace > #setup { flex: none; margin-bottom: 10px; padding: 9px 12px; }
-#setup summary { cursor: pointer; font-weight: 600; }
-#setup[open] #import { margin-top: 10px; }
 .secretariat-workspace .section-heading, .secretariat-workspace #registration { margin-top: 0; }
 .matrix-panel {
   display: flex; flex-direction: column; min-height: 0; max-height: calc(100% - 20px); margin-block: 10px;
@@ -488,3 +495,54 @@ button .sched-icon, summary .sched-icon, [download] .sched-icon { margin-right: 
 @media screen and (max-width: 1050px) {
   #admin .matrix-panel #matrix table { min-width: calc(132px + 44px * var(--weight-columns) + 4px * var(--wide-columns)); }
 }
+
+#mat-settings { flex:none; margin-bottom:10px; padding:10px 12px }
+#folders summary { cursor:pointer; font-weight:600 }
+#codes code { user-select:all; font-size:15px; color:#154675 }
+#assignments { width:100%; display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)) }
+#assignments label { padding:8px; background:#f3f7fc; border-radius:6px }
+#clear-plan button { background:#a33131 }
+#folders { padding:8px; background:white; border:1px solid #dce5ef; border-radius:10px; overflow:auto; min-height:100px }
+#folders summary { padding:8px 4px; font-size:13px }
+#folders details[open] { background:#edf5ff }
+#admin #folders button { display:block; text-align:left; background:transparent; color:#154675; border:0; padding:5px 12px }
+#admin #folders button:hover { background:#dcecff }
+#admin #registration:not([hidden]) { display:grid; gap:10px; grid-template-columns:minmax(200px,23%) minmax(0,1fr); grid-template-rows:minmax(0,1fr) }
+@media(max-width:1100px) {
+  #admin #registration:not([hidden]) { display:block; overflow:auto }
+  #folders { max-height:220px; margin-bottom:8px }
+}
+#admin #matrix table { transform-origin:top left }
+#admin #matrix th:first-child { white-space:normal; overflow-wrap:anywhere }
+@media print {
+  #paper section.weigh-group { break-before:auto; break-inside:auto }
+  #paper .weigh-group h3 { margin:3mm 0 1mm; break-after:avoid }
+  #paper .weigh-group p { margin:2mm 0 }
+  #paper .weigh-group :is(th,td) { padding:.45mm 1mm; height:auto; font-size:9pt }
+  #paper.weigh-sheet { page:weigh-sheet; padding:7mm 8mm }
+  #paper.weigh-sheet h2 { margin:0 0 2mm; font-size:13pt }
+  #paper.weigh-sheet > p { margin:0 0 2mm }
+}
+@page weigh-sheet { margin:0 }
+
+@media screen {
+  #admin .matrix-panel #matrix { max-height: min(60dvh, 760px); }
+  #admin .matrix-panel #matrix table { min-width: calc(132px + 25px * var(--weight-columns) + 6px * var(--wide-columns)); margin:0 }
+  #admin .matrix-panel #matrix .wide-weight { width:31px }
+  #admin .matrix-panel #matrix :is(th,td,button) { height:22px; min-height:22px; padding:0; line-height:1.05 }
+  #admin .matrix-panel #matrix td button { min-width:0 }
+  #admin .matrix-panel #matrix th:first-child { width:132px }
+  #admin .matrix-panel #matrix .imported-categories button { height:auto; padding:4px }
+}
+
+#matrix .imported-categories {max-height:14vh;overflow:auto}
+#participant-form label[hidden] {display:none}
+
+#admin #matrix-fit {width:16px; height:16px; margin:0}
+
+.display [hidden] {display:none!important}
+.display .corner {grid-template-columns:minmax(0,1fr)}
+.display .corner strong {grid-row:2;min-width:0}
+.display .corner .board-passivity {grid-row:3}
+.display .corner:has(strong[hidden]) h2 {grid-row:1/3}
+@page diploma-sheet { size:A4 portrait; margin:0 }
