@@ -2,8 +2,8 @@
 
 Локальная система турниров. [Инструкция со снимками экранов (PDF)](SHARK.pdf) · [Текстовая версия](INSTRUCTION_FOR_MISHA.txt).
 
-- `SharkServer.exe` — сервер с веб-секретариатом, расписанием и табло.
-- `SharkDesk.exe` — судейский пульт Windows.
+- `TURNO — Секретариат.exe` — сервер с веб-секретариатом, расписанием и табло.
+- `TURNO — Пульт.exe` — судейский пульт Windows.
 - `projects/server`, `projects/mat_desk`, `projects/shared` — сервер, пульт и общая логика.
 
 ## Сборка в Windows из корня проекта
